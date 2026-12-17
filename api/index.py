@@ -1,11 +1,14 @@
 """Vercel ASGI entrypoint. Environment variables are server-side only."""
 
 import os
+import certifi
 
 from fastapi.responses import JSONResponse
 
 os.environ["ROLLCALL_FUNCTION"] = "1"
 os.environ["DEMO"] = "0"
+# Both psycopg and asyncpg must verify the Neon certificate and hostname.
+os.environ.setdefault("PGSSLROOTCERT", certifi.where())
 if not os.getenv("DATABASE_URL") or not os.getenv("SECRET"):
     raise RuntimeError("Missing server configuration")
 
