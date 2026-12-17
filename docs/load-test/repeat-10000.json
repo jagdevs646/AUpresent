@@ -1,0 +1,155 @@
+{
+  "openToDecodeMs": 15700,
+  "setupMs": 17108,
+  "sent": 10000,
+  "send_span_ms": 452.59,
+  "first_send": 1797502440.482213,
+  "last_send": 1797502440.934799,
+  "seconds": 90.07,
+  "responses": {
+    "200 Present": 4,
+    "500 other": 512,
+    "timeout": 9484
+  },
+  "completed_response_ms_from_release": {
+    "p50": 34709.94,
+    "p95": 64920.47,
+    "p99": 64922.83,
+    "max": 64923.02
+  },
+  "health_probes": [
+    [
+      1.24,
+      "ReadTimeout",
+      3007.2
+    ],
+    [
+      5.25,
+      "ReadTimeout",
+      3006.3
+    ],
+    [
+      9.26,
+      "ReadTimeout",
+      3006.3
+    ],
+    [
+      13.26,
+      "ReadTimeout",
+      3026.2
+    ],
+    [
+      17.29,
+      "ReadTimeout",
+      3010.2
+    ],
+    [
+      21.3,
+      "ReadTimeout",
+      3009.0
+    ],
+    [
+      25.31,
+      "ReadTimeout",
+      3014.1
+    ],
+    [
+      29.33,
+      "ReadTimeout",
+      3014.0
+    ],
+    [
+      33.35,
+      "ReadTimeout",
+      3102.4
+    ],
+    [
+      37.45,
+      "ReadTimeout",
+      3009.2
+    ],
+    [
+      41.46,
+      "ReadTimeout",
+      3022.5
+    ],
+    [
+      45.49,
+      "ReadTimeout",
+      3004.6
+    ],
+    [
+      49.49,
+      "ReadTimeout",
+      3004.6
+    ],
+    [
+      53.5,
+      "ReadTimeout",
+      3005.4
+    ],
+    [
+      57.5,
+      "ReadTimeout",
+      3010.4
+    ],
+    [
+      61.52,
+      "ReadTimeout",
+      3006.1
+    ],
+    [
+      65.52,
+      "ReadTimeout",
+      3015.2
+    ],
+    [
+      69.54,
+      "ReadTimeout",
+      3011.3
+    ],
+    [
+      73.55,
+      "ReadTimeout",
+      3010.0
+    ],
+    [
+      77.56,
+      "ReadTimeout",
+      3023.1
+    ],
+    [
+      81.59,
+      "ReadTimeout",
+      3007.2
+    ],
+    [
+      85.61,
+      "ReadTimeout",
+      3027.6
+    ],
+    [
+      89.63,
+      "ReadTimeout",
+      3064.8
+    ]
+  ],
+  "qr_seconds_left_at_last_send": 2.065,
+  "students": 10000,
+  "signed_before_dispatch_ms": 1261.79,
+  "records": {
+    "Present": 4,
+    "Unmarked": 9996
+  },
+  "database": {
+    "submissions": 4,
+    "distinct_students": 4
+  },
+  "audit": {
+    "Session started": 1,
+    "Signed in": 1,
+    "Submission": 4,
+    "Submission refused": 16
+  },
+  "http_after_burst": "ReadTimeout"
+}

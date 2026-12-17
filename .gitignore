@@ -1,0 +1,16 @@
+.env*
+!.env.example
+.venv/
+node_modules/
+.next/
+__pycache__/
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+*.dump
+.dart_tool/
+build/
+.drill-*/
+
+.vercel/
+web/out/

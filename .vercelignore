@@ -1,0 +1,12 @@
+.env*
+.venv
+.next
+web/.next
+web/out
+web/node_modules
+mobile
+docs
+tests
+**/__pycache__
+.pytest_cache
+.ruff_cache

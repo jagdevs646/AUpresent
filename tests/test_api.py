@@ -1,0 +1,270 @@
+import time, base64, os, json, uuid
+from concurrent.futures import ThreadPoolExecutor
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from cryptography.hazmat.primitives import serialization, hashes
+import httpx
+
+API = "http://127.0.0.1:8120"
+from backend.core import pool, scope
+
+assert os.environ["DATABASE_URL"].endswith("/rollcall_test")
+
+
+def fix(lat=45, acc=5):
+    return dict(lat=lat, lon=10, accuracy=acc, at=time.time())
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+def client(identifier, code="westbridge"):
+    cl = httpx.Client(base_url=API, trust_env=False, headers={"x-rollcall": "1"})
+    assert cl.post(
+        "/api/login", json=dict(identifier=identifier, code=code, sample=True)
+    ).is_success
+    return cl
+
+
+def signing(s, key):
+    pub = b64(
+        key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        )
+    )
+
+    student = s.get("/api/home").json()["user"]["id"]
+
+    reg = json.dumps({"register": student}, separators=(",", ":"))
+    rs = decode_dss_signature(key.sign(reg.encode(), ec.ECDSA(hashes.SHA256())))
+    msg = dict(
+        key=pub, data=reg, signature=b64(b"".join(i.to_bytes(32, "big") for i in rs))
+    )
+    assert s.post("/api/register", json={**msg, "data": reg + " "}).status_code == 400
+    assert s.post("/api/register", json=msg).is_success
+
+    def sign(token, loc=None):
+        data = json.dumps(
+            dict(student=student, id=str(uuid.uuid4()), scanned=1, fix=loc, token=token)
+        )
+        pair = decode_dss_signature(key.sign(data.encode(), ec.ECDSA(hashes.SHA256())))
+        return dict(
+            data=data,
+            key=pub,
+            signature=b64(b"".join(i.to_bytes(32, "big") for i in pair)),
+        )
+
+    return sign
+
+
+def test_flows():
+    pool.open()
+    f = client("cs101")
+    h = client("cs101", "hill")
+    s = client("2026001")
+    other = client("2026001", "hill")
+    t = client("2026002")
+    key = ec.generate_private_key(ec.SECP256R1())
+    sign = signing(s, key)
+    foreign = signing(other, key)
+    home = f.get("/api/home").json()
+    courses = home["courses"]
+
+    def start(n):
+        b = dict(course=courses[n]["id"], minutes=5, fix=fix())
+        assert h.post("/api/start", json=b).status_code == 403
+        assert s.post("/api/start", json=b).status_code == 403
+        path = "/api/session/" + f.post("/api/start", json=b).json()
+        assert h.get(path).status_code == 403
+        assert s.get(path).status_code == 403
+        return path, f.get(path).json()["qr"]["token"]
+
+    path, token = start(0)
+
+    def send(body, cl=s):
+        for attempt in range(15):
+            response = cl.post("/api/submit", json=body)
+            if response.status_code != 202:
+                return response
+            assert response.json() == {"status": "Processing"}
+            time.sleep(0.1)
+        raise AssertionError("Worker did not drain")
+
+    assert send(foreign(token, fix()), other).status_code == 403
+    assert send(sign("x" + token, fix())).status_code == 400
+    body = sign(token, fix())
+    assert send({**body, "data": body["data"] + " "}).status_code == 400
+    with ThreadPoolExecutor(8) as workers:
+        assert all(
+            r.json()["status"] == "Present" for r in workers.map(send, [body] * 12)
+        )
+    assert send(sign(token, fix())).status_code == 409
+    assert sum(r["status"] == "Present" for r in f.get(path).json()["rows"]) == 1
+    path2, token2 = start(1)
+    assert send(sign(token2, fix(46))).json()["status"] == "Flagged"
+    path3, token3 = start(2)
+    assert send(sign(token3, fix(acc=900))).json()["status"] == "Pending verification"
+    path4, token4 = start(3)
+    time.sleep(6.1)
+    offline = sign(token4, fix())
+    assert send(offline).status_code == 409
+    assert f.post(path4, json=dict(action="Close")).is_success
+    offline["offline"] = True
+    for _ in range(2):
+        assert send(offline).json()["status"] == "Pending verification"
+    assert f.post(
+        path4,
+        json=dict(
+            action="Manually approved",
+            student=s.get("/api/home").json()["user"]["id"],
+            reason="In person",
+        ),
+    ).is_success
+    assert f.post(path4, json=dict(action="Finalize")).status_code == 409
+    shared = signing(t, key)
+    assert send(shared(token4), t).status_code == 409
+    assert (
+        send(shared(f.get(path).json()["qr"]["token"], fix()), t).json()["status"]
+        == "Flagged"
+    )
+    with pool.connection() as c:
+        scope(c, home["user"]["org"])
+        assert (
+            c.execute("select count(distinct org) as n from members").fetchone()["n"]
+            == 1
+        )
+        assert c.execute("select details from events where action='Review'").fetchone()
+
+
+def test_onboarding():
+    import pyotp, secrets
+
+    pool.open()
+    owner = client("owner", "platform")
+    public = httpx.Client(base_url=API, trust_env=False, headers={"x-rollcall": "1"})
+    assert public.get("/api/home").status_code == 401
+    details = {
+        "name": "Test Admin",
+        "identifier": "admin",
+        "password": secrets.token_hex(18),
+        "role": "admin",
+        "code": "demo-u",
+        "university": "Test University",
+    }
+    result = owner.post("/api/schools", json=details)
+    assert result.status_code == 200, result.text
+    assert public.post("/api/login", json=details).status_code == 401
+    details["otp"] = pyotp.TOTP(result.json()["secret"]).now()
+    assert public.post("/api/login", json=details).is_success
+    assert not public.get("/api/home").json()["sessions"]
+    assert (
+        public.post("/api/members", json={**details, "role": "console"}).status_code
+        == 403
+    )
+    for role in ["student", "faculty"]:
+        assert public.post(
+            "/api/members", json={**details, "role": role, "identifier": role}
+        ).is_success
+    members = {m["role"]: m["id"] for m in public.get("/api/home").json()["members"]}
+    course = dict(
+        teacher=members["faculty"],
+        subject="Math",
+        code="MT",
+        room="1",
+        campus="North",
+        section="A",
+        department="Science",
+        slot="14:00",
+        duration=50,
+    )
+    assert public.post("/api/courses", json=course).is_success
+    course_id = public.get("/api/home").json()["courses"][0]["id"]
+    path = "/api/enroll/" + course_id + "/" + members["student"]
+    assert public.post(path).is_success
+    assert public.post(path).status_code == 409
+    console = owner.get("/api/home").json()
+    assert "members" not in console
+    org = next(i["id"] for i in console["schools"] if i["code"] == "demo-u")
+    assert owner.post("/api/schools/" + org).is_success
+    assert public.get("/api/home").status_code == 401
+
+
+def test_exchange():
+    import io
+    from openpyxl import Workbook, load_workbook
+
+    pool.open()
+    a = client("admin")
+    book = Workbook()
+    book.active.append(["identifier", "name", "role"])
+    book.active.append(["S001", "Jane Smith", "student"])
+    out = io.BytesIO()
+    book.save(out)
+    req = {"format": "xlsx", "data": b64(out.getvalue())}
+    assert not a.post("/api/import", json=req).json()["saved"]
+    req["commit"] = True
+    assert a.post("/api/import", json=req).json()["saved"]
+    assert a.post("/api/import", json=req).json()["errors"] == [[2, "Duplicate ID"]]
+    home = a.get("/api/home").json()
+    assert not next(m for m in home["members"] if m["identifier"] == "S001")["active"]
+    for fmt in ["csv", "xlsx", "pdf"]:
+        res = a.post(
+            "/api/export", json=dict(ids=[home["sessions"][0]["id"]], format=fmt)
+        )
+        assert res.is_success
+        if fmt == "xlsx":
+            assert load_workbook(io.BytesIO(res.content)).active.max_row == 2
+        elif fmt == "pdf":
+            assert res.content.startswith(b"%PDF")
+        else:
+            assert b"Subject" in res.content
+    assert (
+        a.post(
+            "/api/export", json=dict(ids=[str(uuid.uuid4())], format="csv")
+        ).status_code
+        == 403
+    )
+
+
+def test_pagination_and_receipt_privacy():
+    f = client("cs101", "hill")
+    data = f.get("/api/home").json()
+    course = data["courses"][0]
+    path = (
+        "/api/session/"
+        + f.post(
+            "/api/start", json=dict(course=course["id"], minutes=5, fix=fix())
+        ).json()
+    )
+    first = f.get(path + "?limit=10").json()
+    second = f.get(path + "?limit=10&offset=10").json()
+    assert len(first["rows"]) == 10 and first["more"]
+    assert not {x["student"] for x in first["rows"]}.intersection(
+        x["student"] for x in second["rows"]
+    )
+    assert len(f.get(path + "?search=2026001").json()["rows"]) == 1
+    projection = f.get(path + "?limit=0").json()
+    assert projection["rows"] == [] and projection["counts"] == {
+        "Unmarked": course["size"]
+    }
+    s = client("2026002", "hill")
+    sign = signing(s, ec.generate_private_key(ec.SECP256R1()))
+    body = sign(f.get(path).json()["qr"]["token"], fix())
+    assert s.post("/api/submit", json=body).status_code == 202
+    lookup = {"id": json.loads(body["data"])["id"]}
+    for _ in range(30):
+        result = s.post("/api/receipt", json=lookup)
+        if result.status_code == 200:
+            break
+        time.sleep(0.1)
+    assert result.json()["record"]["status"] == "Present"
+    assert f.post("/api/receipt", json=lookup).status_code == 404
+    assert (
+        client("2026001", "hill").post("/api/receipt", json=lookup).status_code == 404
+    )
+    assert (
+        client("2026001", "westbridge").post("/api/receipt", json=lookup).status_code
+        == 404
+    )
+    assert s.post("/internal/intake", json=[]).status_code == 403

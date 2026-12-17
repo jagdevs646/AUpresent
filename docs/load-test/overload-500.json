@@ -1,0 +1,44 @@
+{
+  "openToDecodeMs": 599,
+  "setupMs": 1771,
+  "sent": 500,
+  "send_span_ms": 58.89,
+  "first_send": 1797517641.1601756,
+  "last_send": 1797517641.219061,
+  "seconds": 0.4,
+  "responses": {
+    "503 Temporarily busy. Retry the same scan.": 400,
+    "202 Processing": 100
+  },
+  "completed_response_ms_from_release": {
+    "p50": 229.21,
+    "p95": 394.43,
+    "p99": 395.08,
+    "max": 395.36
+  },
+  "health_probes": [],
+  "qr_seconds_left_at_last_send": 3.781,
+  "students": 500,
+  "signed_before_dispatch_ms": 48.6,
+  "pending": 0,
+  "timing": {
+    "last_ingress_seconds": 0.05882453918457031,
+    "last_record_seconds": 0.4804654121398926,
+    "p95_processing_seconds": 0.4392074
+  },
+  "records": {
+    "Present": 100,
+    "Unmarked": 400
+  },
+  "database": {
+    "submissions": 100,
+    "distinct_students": 100
+  },
+  "audit": {
+    "Session started": 1,
+    "Signed in": 1,
+    "Submission": 100
+  },
+  "http_after_burst": 200,
+  "audit_head": "5c8b37abcc2cf8a6e97ff83138239c97c7baee74d1de68cc51c11ad5ae337eb6"
+}

@@ -1,0 +1,251 @@
+10:13:33
+0|0
+active|1
+idle|5
+10:13:38
+0|0
+active|1
+idle|5
+10:13:43
+0|0
+active|2
+idle|4
+Signed in|1
+10:13:49
+Unmarked|10000
+0|0
+active|1
+idle|5
+Signed in|1
+Session started|1
+10:13:54
+Unmarked|10000
+0|0
+active|1
+idle|5
+Signed in|1
+Session started|1
+10:13:59
+Unmarked|10000
+0|0
+active|1
+idle|5
+Signed in|1
+Session started|1
+10:14:05
+Unmarked|9996
+Present|4
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:10
+Unmarked|9996
+Present|4
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:15
+Unmarked|9996
+Present|4
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:20
+Unmarked|9996
+Present|4
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:26
+Unmarked|9996
+Present|4
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:31
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:36
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:42
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:48
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:53
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:14:58
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:03
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:08
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:14
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:19
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:24
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:29
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:35
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle in transaction|17
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:40
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle in transaction|17
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:46
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:51
+Present|4
+Unmarked|9996
+4|4
+active|1
+idle in transaction|16
+Submission refused|16
+Signed in|1
+Submission|4
+Session started|1
+10:15:56

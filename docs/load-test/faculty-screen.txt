@@ -1,0 +1,42 @@
+Preconnected 10000
+Roster response 1797502440367 200
+Sent 10000 in 0.453 seconds
+Final faculty screen: edule
+Sessions
+Review queue
+Reports
+GENERAL
+Settings
+Help
+Demo workspace
+Sign out
+Benchmark University
+L
+Load Test
+Faculty
+Attendance session
+Thursday, December 17, 2026
+Exit projection
+Benchmark
+CS · Section A · 301 · Lecture
+Refreshing…
+10000
+Enrolled
+0
+Submitted
+0
+Verified
+0
+Pending
+0
+Flagged
+10000
+Unmarked
+0
+Manual
+0
+Late
+0
+Absent
+0%
+Completion

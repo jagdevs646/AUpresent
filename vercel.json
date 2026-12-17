@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --prefix web --no-audit --no-fund",
+  "buildCommand": "ROLLCALL_EXPORT=1 npm run build --prefix web",
+  "outputDirectory": "web/out",
+  "regions": ["iad1"],
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "backend/**",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:route*", "destination": "/api/index?__route=:route*" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/welcome", "destination": "/index.html" }
+  ]
+}
