@@ -1,0 +1,96 @@
+{
+  "openToDecodeMs": 1047,
+  "setupMs": 2089,
+  "sent": 10000,
+  "send_span_ms": 157.98,
+  "first_send": 1797517559.9952643,
+  "last_send": 1797517560.1532397,
+  "seconds": 6.06,
+  "responses": {
+    "202 Processing": 10000
+  },
+  "completed_response_ms_from_release": {
+    "p50": 4135.87,
+    "p95": 5988.37,
+    "p99": 6053.58,
+    "max": 6057.29
+  },
+  "health_probes": [
+    [
+      1.05,
+      200,
+      636.1
+    ],
+    [
+      2.68,
+      200,
+      38.0
+    ],
+    [
+      3.72,
+      200,
+      29.7
+    ],
+    [
+      4.75,
+      200,
+      15.8
+    ],
+    [
+      5.77,
+      200,
+      90.8
+    ]
+  ],
+  "qr_seconds_left_at_last_send": 2.847,
+  "students": 10000,
+  "signed_before_dispatch_ms": 635.48,
+  "pending": 0,
+  "timing": {
+    "last_ingress_seconds": 1.274735689163208,
+    "last_record_seconds": 7.033459663391113,
+    "p95_processing_seconds": 5.742747349999999
+  },
+  "records": {
+    "Present": 10000
+  },
+  "database": {
+    "submissions": 10000,
+    "distinct_students": 10000
+  },
+  "audit": {
+    "Signed in": 1,
+    "Submission": 10000,
+    "Session started": 1
+  },
+  "http_after_burst": 200,
+  "audit_head": "5c5b67d90b04f041a9ef8a3c824200cdaa68ae16f83d3cc78c346f272d0cefe5",
+  "receipt_reads": {
+    "sent": 10000,
+    "send_span_ms": 104.99,
+    "first_send": 1797517571.7769682,
+    "last_send": 1797517571.881956,
+    "seconds": 2.48,
+    "responses": {
+      "200 Present": 10000
+    },
+    "completed_response_ms_from_release": {
+      "p50": 1647.11,
+      "p95": 2432.92,
+      "p99": 2471.62,
+      "max": 2477.13
+    },
+    "health_probes": [
+      [
+        1.01,
+        200,
+        50.1
+      ],
+      [
+        2.06,
+        200,
+        82.3
+      ]
+    ]
+  }
+}

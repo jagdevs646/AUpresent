@@ -1,0 +1,172 @@
+10:12:01
+Present|1
+Unmarked|9999
+1|1
+active|2
+idle|2
+idle in transaction|14
+Submission refused|2
+Signed in|1
+Submission|1
+Session started|1
+10:12:07
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:12
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:18
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:23
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:28
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:33
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:38
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:43
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:49
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:54
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:12:59
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle in transaction|17
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:13:04
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle in transaction|17
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:13:10
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:13:15
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:13:20
+Present|1
+Unmarked|9999
+1|1
+active|1
+idle in transaction|16
+Submission refused|3
+Signed in|1
+Submission|1
+Session started|1
+10:13:26

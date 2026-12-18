@@ -1,0 +1,121 @@
+{
+  "openToDecodeMs": 5382,
+  "setupMs": 8054,
+  "sent": 10000,
+  "send_span_ms": 527.06,
+  "first_send": 1797503896.7988272,
+  "last_send": 1797503897.3258839,
+  "seconds": 11.87,
+  "responses": {
+    "202 Processing": 10000
+  },
+  "completed_response_ms_from_release": {
+    "p50": 8337.52,
+    "p95": 11654.37,
+    "p99": 11865.06,
+    "max": 11868.45
+  },
+  "health_probes": [
+    [
+      1.09,
+      200,
+      2168.9
+    ],
+    [
+      4.26,
+      200,
+      92.5
+    ],
+    [
+      5.42,
+      200,
+      349.0
+    ],
+    [
+      6.77,
+      200,
+      70.5
+    ],
+    [
+      7.84,
+      200,
+      41.0
+    ],
+    [
+      8.88,
+      200,
+      145.2
+    ],
+    [
+      10.03,
+      200,
+      192.2
+    ],
+    [
+      11.22,
+      200,
+      123.6
+    ]
+  ],
+  "qr_seconds_left_at_last_send": 1.674,
+  "students": 10000,
+  "signed_before_dispatch_ms": 1721.09,
+  "pending": 0,
+  "timing": {
+    "last_ingress_seconds": 2.7491729259490967,
+    "last_record_seconds": 15.97241473197937,
+    "p95_processing_seconds": 12.5839939
+  },
+  "records": {
+    "Present": 10000
+  },
+  "database": {
+    "submissions": 10000,
+    "distinct_students": 10000
+  },
+  "audit": {
+    "Signed in": 1,
+    "Submission": 10000,
+    "Session started": 1
+  },
+  "http_after_burst": 200,
+  "audit_head": "aafb589b6e07ad44e29f2cf8c48951d94558b8f702dae0e3ad42253264a78206",
+  "receipt_reads": {
+    "sent": 10000,
+    "send_span_ms": 385.09,
+    "first_send": 1797503916.7958298,
+    "last_send": 1797503917.1809204,
+    "seconds": 7.49,
+    "responses": {
+      "200 Present": 10000
+    },
+    "completed_response_ms_from_release": {
+      "p50": 4841.25,
+      "p95": 7374.98,
+      "p99": 7475.16,
+      "max": 7486.69
+    },
+    "health_probes": [
+      [
+        1.02,
+        200,
+        1842.6
+      ],
+      [
+        3.88,
+        200,
+        297.3
+      ],
+      [
+        5.17,
+        200,
+        296.1
+      ],
+      [
+        6.47,
+        200,
+        414.0
+      ]
+    ]
+  }
+}

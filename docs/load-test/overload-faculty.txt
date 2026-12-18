@@ -1,0 +1,44 @@
+Preconnected 500
+Sent 500 in 0.059 seconds
+Roster response 1797517642140 200
+Roster response 1797517643375 200
+Final faculty screen:
+GENERAL
+Settings
+Help
+Demo workspace
+Sign out
+Benchmark University
+L
+Load Test
+Faculty
+Attendance session
+Thursday, December 17, 2026
+Exit projection
+Benchmark
+CS · Section A · 301 · Lecture
+
+Refresh in 2s · 9:57 remaining
+
+500
+Enrolled
+100
+Submitted
+100
+Verified
+0
+Processing
+0
+Pending
+0
+Flagged
+400
+Unmarked
+0
+Manual
+0
+Late
+0
+Absent
+20%
+Completion

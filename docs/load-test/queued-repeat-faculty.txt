@@ -1,0 +1,54 @@
+Preconnected 10000
+Sent 10000 in 0.158 seconds
+Roster response 1797517561715 200
+Roster response 1797517563121 200
+Roster response 1797517564564 200
+Roster response 1797517565926 200
+Roster response 1797517567144 200
+Roster response 1797517568374 200
+Roster response 1797517569608 200
+Roster response 1797517570837 200
+Sent 10000 in 0.105 seconds
+Roster response 1797517572383 200
+Roster response 1797517573729 200
+Roster response 1797517575005 200
+Roster response 1797517576233 200
+Final faculty screen: RAL
+Settings
+Help
+Demo workspace
+Sign out
+Benchmark University
+L
+Load Test
+Faculty
+Attendance session
+Thursday, December 17, 2026
+Exit projection
+Benchmark
+CS · Section A · 301 · Lecture
+
+Refresh in 2s · 9:43 remaining
+
+10000
+Enrolled
+10000
+Submitted
+10000
+Verified
+0
+Processing
+0
+Pending
+0
+Flagged
+0
+Unmarked
+0
+Manual
+0
+Late
+0
+Absent
+100%
+Completion

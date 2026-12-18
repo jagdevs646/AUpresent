@@ -1,0 +1,35 @@
+{
+  "openToDecodeMs": 584,
+  "setupMs": 2136,
+  "sent": 20,
+  "send_span_ms": 2.93,
+  "first_send": 1797502239.2771661,
+  "last_send": 1797502239.2800918,
+  "seconds": 0.66,
+  "responses": {
+    "200 Present": 20
+  },
+  "completed_response_ms_from_release": {
+    "p50": 506.67,
+    "p95": 650.28,
+    "p99": 650.28,
+    "max": 660.99
+  },
+  "health_probes": [],
+  "qr_seconds_left_at_last_send": 3.72,
+  "students": 20,
+  "signed_before_dispatch_ms": 13.46,
+  "records": {
+    "Present": 20
+  },
+  "database": {
+    "submissions": 20,
+    "distinct_students": 20
+  },
+  "audit": {
+    "Session started": 1,
+    "Signed in": 1,
+    "Submission": 20
+  },
+  "http_after_burst": 200
+}
