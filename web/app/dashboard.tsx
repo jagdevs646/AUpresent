@@ -161,7 +161,7 @@ function Trend({ sessions }: { sessions: any[] }) {
     </section>
   );
 }
-export function Schedule({ data, start, open }: any) {
+export function Schedule({ data, start, open, starting }: any) {
   const { courses, user, sessions } = data;
   return (
     <div>
@@ -192,7 +192,7 @@ export function Schedule({ data, start, open }: any) {
                   View session
                 </button>
               ) : (
-                <button className="outline" onClick={() => start(c)}>
+                <button className="outline" disabled={!!starting} onClick={() => start(c)}>
                   Start <ChevronRight size={15} />
                 </button>
               )
@@ -287,39 +287,59 @@ export function History({ data, open, limit }: any) {
     </>
   );
 }
-export default function Dashboard({ data, go, start, open, scan }: any) {
+export default function Dashboard({ data, go, start, open, scan, starting }: any) {
   const { sessions, courses, user } = data,
     student = user.role === "student";
   const done = sessions.filter((s: any) => s.state === "Final"),
     pending = sessions.reduce((a: number, b: any) => a + b.pending, 0);
+  if(user.role!=="admin"){
+    const now=new Date(), time=now.getHours()*60+now.getMinutes();
+    const live=sessions.find((s:any)=>(active(s)||s.state==="Paused") && Date.parse(s.ends)>Date.now());
+    const featured=live?courses.find((c:any)=>c.id===live.course):
+      courses.find((c:any)=>{
+        const [h,m]=c.slot.split(":").map(Number);
+        return h*60+m+c.duration>time && !sessions.some((s:any)=>s.course===c.id && day(s.started)===day(now));
+      }) || courses[0];
+    return <>
+      <div className="hero"><div>
+        <h1>{student?"Hi, "+user.name.split(" ")[0]:featured?.subject || "No classes assigned"}</h1>
+        <p>{student?"Scan the QR displayed by your instructor.":featured?
+          [featured.code,"Section "+featured.section,featured.room,clock(featured.slot)].join(" · "):
+          "Contact your university administrator to set up your schedule."}</p>
+        {student?<button className="primary" onClick={scan}><ScanLine/>Scan QR code</button>:
+        featured && <button className="primary" disabled={!!starting} onClick={()=>live?open(live.id):start(featured)}>
+          <Plus/>{starting?"Starting…":live?"View session":"Start attendance"}
+        </button>}
+      </div></div>
+      <small className="privacy"><MapPin/>Location is checked once when you {student?"scan":"start attendance"}. Uncertain scans go to your administrator.</small>
+      <div className="split">
+        <section className="panel">
+          <div className="line"><h2>Class schedule</h2><small>{courses.length} classes</small></div>
+          <Schedule {...{data,start,open,starting}}/>
+        </section>
+        <section className="panel">
+          <div className="line"><h2>{student?"My attendance":"Recent sessions"}</h2>
+            <button className="link" onClick={()=>go("Sessions")}>History <ArrowRight/></button></div>
+          {student && done.length>0 && <button className="course jump" onClick={()=>go("Reports")}>
+            <div className="grow"><b>{pct(done)}% attendance</b><small>{user.policy.minimum}% required · {pct(done)<user.policy.minimum?"See recovery plan":"View by subject"}</small></div><ChevronRight/></button>}
+          {sessions.slice(0,student?3:4).map((s:any)=>
+            <button className="course jump" key={s.id} onClick={()=>open(s.id)}>
+              <div className="grow"><b>{s.subject}</b><small>{day(s.started)}{student?(s.correction?" · Correction "+s.correction.toLowerCase():""):" · "+s.attended+"/"+s.total+" attended"}</small></div>
+              <Badge s={state(s)}/><ChevronRight/>
+            </button>)}
+          {!sessions.length && <p>No attendance sessions yet.</p>}
+        </section>
+      </div>
+    </>
+  }
   const stats = [
-    [CalendarDays, "Today's classes", courses.length, "Schedule"],
+    [CalendarDays, "Today's classes", courses.length, "Academics"],
     [ClipboardCheck, "Sessions held", done.length, "Sessions"],
     [ChartNoAxesCombined, "Avg. attendance", pct(done) + "%", "Reports"],
     [Users, "Pending reviews", pending, "Reviews"],
   ];
   return (
     <>
-      <div className="hero">
-        <div>
-          <h1>
-            Welcome back,{" "}
-            {user.role === "faculty"
-              ? "Dr. " + user.name.split(" ").at(-1)
-              : user.name.split(" ")[0]}
-            !
-          </h1>
-          <p>
-            {courses.length
-              ? "You have " + courses.length + " classes scheduled for today."
-              : "Your schedule is clear for today."}
-          </p>
-          <button className="primary" onClick={student ? scan : () => start()}>
-            {student ? <ScanLine /> : <Plus />}
-            {student ? "Scan QR code" : "Start attendance"}
-          </button>
-        </div>
-      </div>
       <div className="stats">
         {stats.map(([Icon, title, value, target]: any, i: number) => (
           <button className="stat" key={title} onClick={() => go(target)}>
@@ -333,21 +353,18 @@ export default function Dashboard({ data, go, start, open, scan }: any) {
           </button>
         ))}
       </div>
-      {student && done.length > 0 && pct(done) < user.policy.minimum && (
-        <section className="panel">
-          Your attendance is below {user.policy.minimum}%. See Reports for a
-          recovery plan.
-        </section>
-      )}
       <div className="split">
         <section className="panel">
-          <div className="line">
-            <h2>Today's schedule</h2>
-            <button className="link" onClick={() => go("Schedule")}>
-              View all <ArrowRight />
-            </button>
-          </div>
-          <Schedule {...{ data, start, open }} />
+          <h2>University management</h2>
+          {[
+            ["People","Manage accounts","Add members or import a list"],
+            ["Academics","Classes & enrollment","Assign teachers, rooms and student rosters"],
+            ["Policy","Attendance rules",user.policy.minutes+" min per session · QR rotates every "+user.policy.seconds+"s"],
+            ["Reviews","Review queue","Resolve flagged scans and correction requests"],
+          ].map(([target,title,detail])=>
+            <button key={target} className="course jump" onClick={()=>go(target)}>
+              <div className="grow"><b>{title}</b><small>{detail}</small></div><ChevronRight/>
+            </button>)}
         </section>
         <Trend sessions={done} />
       </div>

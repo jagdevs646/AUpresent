@@ -13,7 +13,7 @@ export function Form({ title, fields, submit, button = "Save" }: any) {
         error("");
         try {
           await submit(Object.fromEntries(new FormData(f)));
-          f.reset();
+          if (!("seconds" in fields)) f.reset();
         } catch (e: any) {
           error(e.message);
         } finally {
@@ -26,18 +26,18 @@ export function Form({ title, fields, submit, button = "Save" }: any) {
         {Object.entries(fields).map(([key, opt]: any) => (
           <label key={key}>
             {key.replaceAll("_", " ")}
-            {Array.isArray(opt) ? (
+            {key==="identifiers"?<textarea name={key} required rows={4} placeholder="Paste student IDs separated by commas or line breaks"/>:Array.isArray(opt) ? (
               <select
                 required
                 name={key}
                 defaultValue={
-                  button === "Start session" ? opt[0]?.id || opt[0] : ""
+                  ["kind","operation"].includes(key) ? opt[0] : ""
                 }
               >
                 <option value="">Select…</option>
                 {opt.map((v: any) => (
                   <option key={v.id || v} value={v.id || v}>
-                    {v.name || v.subject || v}
+                    {v.subject ? v.subject+" · "+v.code+" · "+v.section : v.name ? v.name+" · "+v.identifier : v}
                   </option>
                 ))}
               </select>
@@ -144,7 +144,7 @@ export function Admin({ data, page, refresh, notify }: any) {
           to future sessions.
         </p>
         <Form
-          title="Attendance policy"
+          key={JSON.stringify(user.policy)} title="Attendance policy"
           fields={user.policy}
           submit={(b: any) => save("policy", b)}
         />
@@ -208,24 +208,30 @@ export function Admin({ data, page, refresh, notify }: any) {
             room: "",
             slot: "09:00",
             duration: 60,
+            kind:["Lecture","Tutorial","Practical","Laboratory","Seminar","Workshop","Examination","Guest lecture","Other"],
           }}
           submit={(b: any) => save("courses", b)}
         />
       </section>
       <section className="panel">
-        <Form
-          title="Enroll student"
-          fields={{
-            course: courses,
-            student: members.filter((m: any) => m.role === "student"),
+        <p>Changes apply to future sessions. An unknown ID cancels the whole update.</p>
+        <Form title="Manage enrollment" button="Update roster"
+          fields={{course:courses,operation:["Enroll","Remove"],identifiers:""}}
+          submit={async (b:any)=>{
+            const identifiers=Array.from(new Set(b.identifiers.split(/[,\n]/).map((v:string)=>v.trim()).filter(Boolean)));
+            if(!identifiers.length || identifiers.length>500) throw Error("Enter between 1 and 500 student IDs.");
+            const c=courses.find((v:any)=>v.id===b.course);
+            if(b.operation==="Remove"&&!confirm("Remove "+identifiers.length+" student(s) from "+c.subject+" · "+c.section+"?"))throw Error("No changes made.");
+            const result=await api("roster/"+b.course,{identifiers,operation:b.operation});
+            await refresh();
+            notify(result.changed+" updated · "+result.unchanged+" unchanged");
           }}
-          submit={(b: any) => save("enroll/" + b.course + "/" + b.student)}
         />
       </section>
       {list(
         "Classes",
         courses,
-        (x) => x.subject + " · " + x.section + " · " + x.size + " enrolled",
+        (x) => x.subject + " · " + x.section + " · " + x.kind + " · " + x.room + " · " + x.slot.slice(0,5) + " · " + x.size + " enrolled",
       )}
     </>
   );

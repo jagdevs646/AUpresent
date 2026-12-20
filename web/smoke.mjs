@@ -15,17 +15,23 @@ try {
   await page.evaluate(() => document.fonts.ready);
   for (const w of [1440, 390]) {
     await page.setViewportSize({ width: w, height: 1000 });
-    await page.screenshot({ path: "./.next/" + w + ".png" });
+    await page.screenshot({ path: "web/.next/" + w + ".png" });
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   }
-  await page.getByText("Start attendance").first().click();
-  await page.getByText("Start session").waitFor();
-  await page.getByLabel("Close").click();
+  assert.equal(await page.locator("nav button").count(),2);
+  await page.locator("nav").getByText("History").click();
+  await page.getByText("Attendance history").waitFor();
   await page.locator(".profile").click();
   await page.getByText("Demo · Student").click();
   await page.getByText("Scan QR code").last().waitFor();
   await page.locator(".profile").click();
   await page.getByText("Demo · University admin").click();
+  await page.getByText("University management").waitFor();
+  await page.setViewportSize({width:1440,height:1000});
+  await page.getByText("Classes & enrollment").click();
+  await page.getByText("Manage enrollment").waitFor();
+  await page.locator('select[name=teacher] option').nth(1).waitFor({state:"attached"});
+  await page.locator("nav").getByText("People").click();
   await page.getByText("Add university member").waitFor();
   console.log("Smoke passed");
 } finally {

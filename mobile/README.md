@@ -9,7 +9,7 @@ flutter test
 flutter run --dart-define=API_ORIGIN=https://api.example.com
 ```
 
-Faculty can start daily classes, display rotating codes and close attendance. Use the web portal for manual decisions and policy administration. Students can scan, see recent history and retry queued evidence. Return online in the foreground to retry, then refresh history. Offline startup is limited to a previously registered student with a cached profile. Access expiry may require signing back in. Local time gates the offline UI only. Server time governs acceptance.
+Faculty can start daily classes, display rotating codes and close attendance. University administrators use the web portal for manual decisions and policy administration. Students can scan, see recent history and retry queued evidence. Return online in the foreground to retry, then refresh history. Offline startup is limited to a previously registered student with a cached profile. Access expiry may require signing back in. Local time gates the offline UI only. Server time governs acceptance.
 
 The secure storage plugin holds session credentials, cached profile and key material. SQLite contains an owner ID, random record ID and AES-GCM encrypted payload. P-256 signs the exact UTF-8 evidence. The Dart signing key is accessible in process memory. No hardware-backed signing or application attestation is claimed. Do not reuse a development install for another deployment.
 

@@ -1,3 +1,4 @@
+from typing import Literal
 from fastapi import FastAPI, Request, Response, Depends
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
@@ -158,6 +159,10 @@ def auth(request: Request, permit=Depends(slot)):
         yield c, u
 
 
+# Commit before a client can immediately use a new session or registration.
+authenticated = Depends(auth, scope="function")
+
+
 class Login(BaseModel):
     code: str = Field(max_length=60)
     identifier: str = Field(max_length=100)
@@ -226,7 +231,7 @@ def login(body: Login, response: Response):
 
 
 @app.post("/api/logout")
-def logout(response: Response, db=Depends(auth)):
+def logout(response: Response, db=authenticated):
     c, u = db
     c.execute("delete from logins where member=%s", (u["id"],))
     response.delete_cookie("session")
@@ -248,7 +253,7 @@ def lead(b: Lead):
 
 
 @app.get("/api/home")
-def home(db=Depends(auth)):
+def home(db=authenticated, view: str = ""):
     c, u = db
     if u["role"] == "console":
         return dict(
@@ -260,23 +265,41 @@ def home(db=Depends(auth)):
                 "select * from leads order by created desc limit 50"
             ).fetchall(),
         )
-    args = (u["role"], u["id"], u["role"], u["id"])
-    courses = c.execute(
-        """select o.*,(select count(*) from enrollment e where e.course=o.id) as size from offerings o
- where (%s!='faculty' or teacher=%s) and (%s!='student' or exists(select from enrollment where course=o.id and student=%s)) order by slot""",
-        args,
-    ).fetchall()
-    sessions = c.execute(
-        """select m.id,m.course,m.started,m.ends,m.state,m.kind,o.subject,o.code,o.room,
- count(*) as total,count(*) filter(where r.status in ('Present','Late','Manually approved')) as attended,
- count(*) filter(where r.status in ('Processing','Pending verification','Flagged') or x.state='Requested') as pending,
- count(*) filter(where r.status='Late') as late,
- case when %s='student' then min(r.status) end as status,min(x.state) as correction
- from meetings m join offerings o on o.id=m.course join records r on r.meeting=m.id left join corrections x using(meeting,student)
- where (%s!='faculty' or o.teacher=%s) and (%s!='student' or r.student=%s)
- group by m.id,o.id order by m.started desc limit 300""",
-        (u["role"], *args),
-    ).fetchall()
+    if u["role"] == "student":
+        courses = c.execute(
+            """select o.id,o.subject,o.code,o.section,o.room,o.slot,o.duration,o.kind
+            from enrollment e join offerings o on o.id=e.course
+            where e.student=%s order by o.slot,o.code""", (u["id"],)
+        ).fetchall()
+        sessions = c.execute(
+            """select m.id,m.course,m.started,m.ends,m.state,m.kind,o.subject,o.code,o.room,
+            1 as total,(r.status in ('Present','Late','Manually approved'))::int as attended,
+            (r.status in ('Processing','Pending verification','Flagged') or coalesce(x.state='Requested',false))::int as pending,
+            (r.status='Late')::int as late,r.status,x.state as correction
+            from records r join meetings m on m.id=r.meeting join offerings o on o.id=m.course
+            left join corrections x using(meeting,student)
+            where r.student=%s order by m.started desc limit 300""", (u["id"],)
+        ).fetchall()
+    else:
+        args = (u["role"], u["id"], u["role"], u["id"])
+        courses = c.execute(
+            """select o.*,(select count(*) from enrollment e where e.course=o.id) as size from offerings o
+     where (%s!='faculty' or teacher=%s) and (%s!='student' or exists(select from enrollment where course=o.id and student=%s)) order by slot""",
+            args,
+        ).fetchall()
+        sessions = c.execute(
+            """select m.id,m.course,m.started,m.ends,m.state,m.kind,o.subject,o.code,o.room,
+     count(*) as total,count(*) filter(where r.status in ('Present','Late','Manually approved')) as attended,
+     count(*) filter(where r.status in ('Processing','Pending verification','Flagged') or x.state='Requested') as pending,
+     count(*) filter(where r.status='Late') as late,
+     case when %s='student' then min(r.status) end as status,min(x.state) as correction
+     from meetings m join offerings o on o.id=m.course join records r on r.meeting=m.id left join corrections x using(meeting,student)
+     where (%s!='faculty' or o.teacher=%s) and (%s!='student' or r.student=%s)
+     group by m.id,o.id
+     having not %s or bool_or(r.status in ('Pending verification','Flagged') or x.state='Requested')
+     order by m.started desc limit 300""",
+            (u["role"], *args, view == "Reviews" and u["role"] == "admin"),
+        ).fetchall()
     for s in sessions:
         if s["status"] == "Unmarked" and s["state"] == "Final":
             s["status"] = "Absent"
@@ -284,13 +307,13 @@ def home(db=Depends(auth)):
         c.execute(
             "select id,name,identifier,role,active from members order by name"
         ).fetchall()
-        if u["role"] == "admin"
+        if u["role"] == "admin" and view in ("", "People", "Academics")
         else []
     )
     devices = c.execute(
         "select d.member,m.name,d.key,d.trusted,d.created from devices d join members m on d.member=m.id where %s='admin' or member=%s",
         (u["role"], u["id"]),
-    ).fetchall()
+    ).fetchall() if view in ("", "Devices") and u["role"] != "faculty" else []
     return dict(
         user=u, courses=courses, sessions=sessions, members=members, devices=devices
     )
@@ -306,7 +329,7 @@ class Policy(BaseModel):
 
 
 @app.post("/api/policy")
-def policy(b: Policy, db=Depends(auth)):
+def policy(b: Policy, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     c.execute(
@@ -335,7 +358,7 @@ def account(c, org, b, role, mfa=None):
 
 
 @app.post("/api/schools")
-def onboard(b: School, db=Depends(auth)):
+def onboard(b: School, db=authenticated):
     c, u = db
     require(u["role"] == "console")
     org = c.execute(
@@ -350,7 +373,7 @@ def onboard(b: School, db=Depends(auth)):
 
 
 @app.post("/api/schools/{id}")
-def toggle(id: UUID, db=Depends(auth)):
+def toggle(id: UUID, db=authenticated):
     c, u = db
     require(u["role"] == "console" and id != u["org"])
     c.execute("update institutions set active=not active where id=%s", (id,))
@@ -359,14 +382,14 @@ def toggle(id: UUID, db=Depends(auth)):
 
 
 @app.post("/api/members")
-def add(b: Account, db=Depends(auth)):
+def add(b: Account, db=authenticated):
     c, u = db
     require(u["role"] == "admin" and b.role in ("faculty", "student"))
     audit(c, u, "Member created", account(c, u["org"], b, b.role))
 
 
 @app.post("/api/members/{id}")
-def toggle_member(id: UUID, db=Depends(auth)):
+def toggle_member(id: UUID, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     require(
@@ -392,6 +415,7 @@ class Course(BaseModel):
     department: str
     slot: Slot
     duration: int = Field(ge=1, le=360)
+    kind: Literal["Lecture","Tutorial","Practical","Laboratory","Seminar","Workshop","Examination","Guest lecture","Other"] = "Lecture"
 
 
 def member(c, id, role):
@@ -403,19 +427,19 @@ def member(c, id, role):
 
 
 @app.post("/api/courses")
-def course(b: Course, db=Depends(auth)):
+def course(b: Course, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     member(c, b.teacher, "faculty")
     c.execute(
-        "insert into offerings(org,teacher,subject,code,room,campus,section,department,slot,duration) values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        "insert into offerings(org,teacher,subject,code,room,campus,section,department,slot,duration,kind) values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
         (u["org"], *b.model_dump().values()),
     )
     audit(c, u, "Offering created", b.code)
 
 
 @app.post("/api/enroll/{course}/{student}")
-def enroll(course: UUID, student: UUID, db=Depends(auth)):
+def enroll(course: UUID, student: UUID, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     member(c, student, "student")
@@ -423,33 +447,68 @@ def enroll(course: UUID, student: UUID, db=Depends(auth)):
     audit(c, u, "Enrolled", course, student)
 
 
+class RosterEdit(BaseModel):
+    identifiers: list[str] = Field(min_length=1, max_length=500)
+    operation: Literal["Enroll", "Remove"]
+
+
+@app.post("/api/roster/{course}")
+def edit_roster(course: UUID, b: RosterEdit, db=authenticated):
+    c, u = db
+    require(u["role"] == "admin")
+    require(c.execute("select id from offerings where id=%s for update", (course,)).fetchone())
+    ids = sorted(set(x.strip() for x in b.identifiers))
+    require(all(0 < len(x) <= 100 for x in ids), "Check student IDs", 422)
+    add = b.operation == "Enroll"
+    found = c.execute(
+        """select id,identifier from members where role='student' and
+        (not %s or active) and identifier=any(%s) for share""", (add, ids)
+    ).fetchall()
+    missing = sorted(set(ids) - {x["identifier"] for x in found})
+    if missing:
+        raise HTTPException(422, "Unknown or inactive student IDs: " + ", ".join(missing[:10]))
+    students = [x["id"] for x in found]
+    if add:
+        changed = c.execute("""insert into enrollment(org,course,student)
+        select %s,%s,unnest(%s::uuid[]) on conflict do nothing returning student""",
+        (u["org"], course, students)).fetchall()
+    else:
+        changed = c.execute("delete from enrollment where course=%s and student=any(%s) returning student",
+            (course, students)).fetchall()
+    if changed:
+        audit(c, u, b.operation+" students", course, [str(x["student"]) for x in changed])
+    return {"changed": len(changed), "unchanged": len(ids)-len(changed)}
+
+
 class Start(BaseModel):
     course: UUID
     fix: Fix | None = None
-    kind: str = Field(default="Lecture", max_length=50)
-    minutes: int = Field(ge=1, le=180)
 
 
 @app.post("/api/start")
-def start(b: Start, db=Depends(auth)):
+def start(b: Start, db=authenticated):
     c, u = db
-    require(
-        u["role"] == "faculty"
-        and c.execute(
-            "select id from offerings where id=%s and teacher=%s", (b.course, u["id"])
-        ).fetchone()
-    )
+    require(u["role"] == "faculty")
+    offering = c.execute(
+        "select kind from offerings where id=%s and teacher=%s for update", (b.course, u["id"])
+    ).fetchone()
+    require(offering)
+    current = c.execute(
+        """select id from meetings where course=%s and state in ('Open','Paused')
+        and ends>clock_timestamp() for update""", (b.course,)
+    ).fetchone()
+    if current:
+        return current["id"]
     c.execute(
-        "update meetings set state='Closed' where course=%s and state in ('Open','Paused') and ends<=now()",
+        "update meetings set state='Closed' where course=%s and state in ('Open','Paused') and ends<=clock_timestamp()",
         (b.course,),
     )
     mid = c.execute(
-        """insert into meetings(org,course,ends,policy,fix,kind) select id,%s,clock_timestamp()+%s*interval '1 minute',policy,%s,%s from institutions where id=%s returning id""",
+        """insert into meetings(org,course,ends,policy,fix,kind) select id,%s,clock_timestamp()+(policy->>'minutes')::int*interval '1 minute',policy,%s,%s from institutions where id=%s returning id""",
         (
             b.course,
-            b.minutes,
             seal(b.fix.model_dump()) if b.fix else None,
-            b.kind,
+            offering["kind"],
             u["org"],
         ),
     ).fetchone()["id"]
@@ -480,12 +539,20 @@ def page(c, u, id, offset, limit, search):
     m = meeting(c, u, id)
     m["located"] = bool(m.pop("fix"))
     rows = []
-    if limit:
+    if limit and u["role"] == "faculty":
+        rows = c.execute(
+            """select r.student,r.status,p.name,p.identifier
+            from records r join members p on p.id=r.student
+            where r.meeting=%s and (%s='' or strpos(lower(concat_ws(' ',p.name,p.identifier,p.id,r.status)),lower(%s))>0)
+            order by p.identifier limit %s offset %s""",
+            (id, search, search, limit + 1, offset),
+        ).fetchall()
+    elif limit:
         rows = c.execute(
             """select r.*,p.name,p.identifier,x.reason,x.state as correction
           from records r join members p on p.id=r.student left join corrections x using(meeting,student)
           where meeting=%s and (%s='' or strpos(lower(concat_ws(' ',p.name,p.identifier,p.id,r.status,r.risk,r.device,r.location)),lower(%s))>0)
-          order by p.identifier limit %s offset %s""",
+          order by (r.status in ('Pending verification','Flagged') or coalesce(x.state='Requested',false)) desc,p.identifier limit %s offset %s""",
             (id, search, search, limit + 1, offset),
         ).fetchall()
     return dict(
@@ -504,7 +571,7 @@ async def roster(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=0, le=100),
     search: str = Query("", max_length=120),
-    db=Depends(auth),
+    db=authenticated,
 ):
     c, u = db
     data = await run_in_threadpool(page, c, u, id, offset, limit, search)
@@ -521,10 +588,13 @@ class Action(BaseModel):
 
 
 @app.post("/api/session/{id}")
-def change(id: UUID, b: Action, db=Depends(auth)):
+def change(id: UUID, b: Action, db=authenticated):
     c, u = db
-    m = meeting(c, u, id, True)
     a = b.action
+    require(u["role"] == "admin" or (
+        u["role"] == "faculty" and not b.student and a in ("Pause", "Resume", "Close")
+    ))
+    m = meeting(c, u, id, True)
     state = m["state"]
     if b.student:
         require(
@@ -602,7 +672,7 @@ def change(id: UUID, b: Action, db=Depends(auth)):
 
 
 @app.post("/api/correct/{id}")
-def correct(id: UUID, b: Action, db=Depends(auth)):
+def correct(id: UUID, b: Action, db=authenticated):
     c, u = db
     require(u["role"] == "student" and b.reason.strip())
     c.execute(
@@ -617,7 +687,7 @@ class Device(BaseModel):
 
 
 @app.post("/api/register")
-def register(b: Submission, db=Depends(auth)):
+def register(b: Submission, db=authenticated):
     c, u = db
     proof(b)
     import json
@@ -639,7 +709,7 @@ def register(b: Submission, db=Depends(auth)):
 
 
 @app.post("/api/trust/{id}")
-def trust(id: UUID, b: Device, db=Depends(auth)):
+def trust(id: UUID, b: Device, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     require(
@@ -690,7 +760,7 @@ async def submit(b: Submission, request: Request):
 
 
 @app.get("/api/audit")
-def events(db=Depends(auth)):
+def events(db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     return c.execute(
@@ -702,7 +772,7 @@ from .exchange import Upload, Export, render, read_upload, validate
 
 
 @app.post("/api/import")
-def bulk(b: Upload, db=Depends(auth)):
+def bulk(b: Upload, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     rows = read_upload(b)
@@ -739,7 +809,7 @@ class Reset(BaseModel):
 
 
 @app.post("/api/password/{id}")
-def reset(id: UUID, b: Reset, db=Depends(auth)):
+def reset(id: UUID, b: Reset, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
     require(
@@ -753,7 +823,7 @@ def reset(id: UUID, b: Reset, db=Depends(auth)):
 
 
 @app.post("/api/export")
-def export(b: Export, db=Depends(auth)):
+def export(b: Export, db=authenticated):
     c, u = db
     require(u["role"] != "console")
     allowed = set(b.ids)

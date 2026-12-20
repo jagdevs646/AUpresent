@@ -87,7 +87,7 @@ class _RollcallState extends State<Rollcall> {
   }
 
   Future<void> load() async {
-    final Json d = await service.api('home');
+    final Json d = await service.api('home?view=Dashboard');
     final u = d['user'];
     if (!['student', 'faculty'].contains(u['role'])) {
       throw Failure(403, 'Use the web portal for this role.');
@@ -121,6 +121,7 @@ class _RollcallState extends State<Rollcall> {
 
   Future<void> poll(Timer t) async {
     if (busy || polling || home == null) return;
+    if (mid.isEmpty && (!student || t.tick % 5 != 0)) return;
     polling = true;
     final current = mid;
     try {
@@ -245,7 +246,7 @@ class _RollcallState extends State<Rollcall> {
       Text(user!['university']),
       const SizedBox(height: 20),
       const Text(
-        'Location is requested once per start or scan to compare proximity. Uncertain scans go to faculty review.',
+        'Location is requested once per start or scan to compare proximity. Uncertain scans go to your administrator.',
       ),
       if (student)
         FilledButton.icon(
@@ -268,7 +269,6 @@ class _RollcallState extends State<Rollcall> {
                         : () => run(() async {
                             mid = await service.api('start', {
                               'course': c['id'],
-                              'minutes': user!['policy']['minutes'],
                               'fix': await location(),
                             });
                           }),
@@ -277,7 +277,7 @@ class _RollcallState extends State<Rollcall> {
           ),
         ),
       const SizedBox(height: 20),
-      Text('Sessions', style: Theme.of(context).textTheme.titleLarge),
+      ExpansionTile(title: const Text('Attendance history'), children: [
       for (final s in home!['sessions'].take(25))
         ListTile(
           title: Text(s['subject']),
@@ -285,6 +285,7 @@ class _RollcallState extends State<Rollcall> {
           trailing: Text(s['status'] ?? s['state']),
           onTap: student ? null : () => setState(() => mid = s['id']),
         ),
+      ]),
     ],
   );
   @override

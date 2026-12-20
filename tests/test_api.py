@@ -70,6 +70,31 @@ def test_flows():
     foreign = signing(other, key)
     home = f.get("/api/home").json()
     courses = home["courses"]
+    admin = client("admin")
+    roster = "/api/roster/" + courses[0]["id"]
+    body = dict(identifiers=["2026001", "2026001", "2026002"], operation="Remove")
+    assert f.post(roster, json=body).status_code == 403
+    assert s.post(roster, json=body).status_code == 403
+    foreign_course = h.get("/api/home").json()["courses"][0]["id"]
+    assert admin.post("/api/roster/" + foreign_course, json=body).status_code == 403
+    assert admin.post(roster, json={**body, "identifiers":["2026001","unknown"]}).status_code == 422
+    assert admin.post(roster, json=body).json()["changed"] == 2
+    assert admin.post(roster, json=body).json()["changed"] == 0
+    assert admin.post(roster, json={**body,"operation":"Enroll"}).json()["changed"] == 2
+    assert f.post("/api/policy", json=home["user"]["policy"]).status_code == 403
+    with ThreadPoolExecutor(4) as workers:
+        ids = list(workers.map(lambda _: f.post("/api/start", json=dict(
+            course=courses[0]["id"], fix=fix(), kind="Other", minutes=175
+        )).json(), range(4)))
+    assert len(set(ids)) == 1
+    session = "/api/session/" + ids[0]
+    active = f.get(session).json()
+    assert active["kind"] == "Lecture" and active["policy"]["seconds"] == 5
+    from datetime import datetime
+    length = datetime.fromisoformat(active["ends"]) - datetime.fromisoformat(active["started"])
+    assert abs(length.total_seconds() - 60 * home["user"]["policy"]["minutes"]) < 1
+    assert f.post(session, json=dict(action="Extend")).status_code == 403
+    assert set(active["rows"][0]) == {"name","identifier","student","status"}
 
     def start(n):
         b = dict(course=courses[n]["id"], minutes=5, fix=fix())
@@ -113,7 +138,10 @@ def test_flows():
     offline["offline"] = True
     for _ in range(2):
         assert send(offline).json()["status"] == "Pending verification"
-    assert f.post(
+    denied = dict(action="Manually approved", student=s.get("/api/home").json()["user"]["id"], reason="Test")
+    assert f.post(path4, json=denied).status_code == 403
+    assert admin.get("/api/home?view=Reviews").json()["sessions"][0]["id"] == path4.split("/")[-1]
+    assert admin.post(
         path4,
         json=dict(
             action="Manually approved",
@@ -121,7 +149,8 @@ def test_flows():
             reason="In person",
         ),
     ).is_success
-    assert f.post(path4, json=dict(action="Finalize")).status_code == 409
+    assert f.post(path4, json=dict(action="Finalize")).status_code == 403
+    assert admin.post(path4, json=dict(action="Finalize")).status_code == 409
     shared = signing(t, key)
     assert send(shared(token4), t).status_code == 409
     assert (

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   LayoutGrid,
   CalendarDays,
@@ -51,16 +51,10 @@ const roles: any = {
   console: "Platform admin",
 };
 const nav: any = {
-  faculty: ["Dashboard", "Schedule", "Sessions", "Reviews", "Reports"],
-  student: [
-    "Dashboard",
-    "Schedule",
-    "Sessions",
-    "Reviews",
-    "Reports",
-    "Devices",
-  ],
+  faculty: ["Dashboard","Sessions"],
+  student: ["Dashboard","Sessions"],
   admin: [
+    "Dashboard",
     "People",
     "Academics",
     "Sessions",
@@ -177,9 +171,12 @@ export default function Page() {
     [session, view] = useState(""),
     [events, log] = useState<any[]>([]),
     [ready, mark] = useState(false);
-  async function refresh() {
-    const d = await api("home");
-    set(d);
+  const [starting, setStarting] = useState("");
+  const sequence = useRef(0);
+  async function refresh(target = page) {
+    const serial = ++sequence.current;
+    const d = await api("home?view="+encodeURIComponent(target));
+    if (serial === sequence.current) set(d);
     return d;
   }
   function enter(d: any) {
@@ -191,7 +188,7 @@ export default function Page() {
   }
   async function login(b: any) {
     await api("login", b);
-    enter(await refresh());
+    enter(await refresh("Dashboard"));
   }
   function example(role: string) {
     return login({
@@ -221,7 +218,7 @@ export default function Page() {
         return;
       }
       try {
-        enter(await refresh());
+        enter(await refresh("Dashboard"));
       } catch {
         if (config.demo && !Object.keys(roles).includes(host))
           await example("faculty");
@@ -292,7 +289,7 @@ export default function Page() {
     view("");
     show(null);
     msg("");
-    if (u && p !== "Website") refresh().catch((e) => msg(e.message));
+    if (u && !["Website","Login","Help","Settings","Audit log"].includes(p)) refresh(p).catch((e) => msg(e.message));
     if (p === "Audit log")
       api("audit")
         .then(log)
@@ -348,6 +345,7 @@ export default function Page() {
       </main>
     );
   const student = u.role === "student",
+    simple = student || u.role==="faculty",
     pending = data.sessions?.filter((s: any) => s.pending) || [];
   const open = (id: string) => {
     if (student) show({ correct: data.sessions.find((s: any) => s.id === id) });
@@ -357,7 +355,16 @@ export default function Page() {
       window.scrollTo(0, 0);
     }
   };
-  const start = (c?: any) => show({ start: c || data.courses[0] });
+  const start = async (c:any) => {
+    if(starting) return;
+    setStarting(c.id);
+    msg("");
+    try {
+      const fix = await locate();
+      open(await api("start",{course:c.id,fix}));
+    } catch(e:any) { msg(e.message); }
+    finally { setStarting(""); }
+  };
   const scan = () =>
     ready
       ? show({ scan: true })
@@ -373,7 +380,7 @@ export default function Page() {
         onClick={() => go(p)}
       >
         <Icon />
-        {p === "Reviews" ? "Review queue" : p}
+        {p === "Reviews" ? "Review queue" : simple ? (p==="Dashboard"?"Today":"History") : p}
         {p === "Reviews" && pending.length > 0 && <em>{pending.length}</em>}
       </button>
     );
@@ -395,28 +402,18 @@ export default function Page() {
   );
   const logout = async () => {
     await api("logout", {});
+    sequence.current++;
     set(null);
     go("Login");
   };
   return (
-    <div className="shell" onClick={() => popup && pop("")}>
+    <div className={simple?"shell simple":"shell"} onClick={() => popup && pop("")}>
       {menu && <div className="shade" onClick={() => toggle(false)} />}
-      <aside className={menu ? "visible" : ""}>
+      {!simple && <aside className={menu ? "visible" : ""}>
         {logo()}
         <nav>
           <label>Workspace</label>
           {nav[u.role].map(navbutton)}
-          {student && (
-            <button
-              onClick={() => {
-                toggle(false);
-                scan();
-              }}
-            >
-              <ScanLine />
-              Scan QR code
-            </button>
-          )}
           <hr />
           <label>General</label>
           {navbutton("Settings")}
@@ -440,22 +437,22 @@ export default function Page() {
             Sign out
           </button>
         </div>
-      </aside>
+      </aside>}
       <div className="work">
         <header>
-          <button
+          {simple?<>{logo()}<nav>{nav[u.role].map(navbutton)}</nav></>:<button
             className="mobile"
             aria-label="Menu"
             onClick={() => toggle(true)}
           >
             <Menu />
-          </button>
+          </button>}
           <div className="institution">
             <GraduationCap />
             {u.university}
           </div>
           <div className="grow" />
-          <button
+          {u.role==="admin" && <button
             className="bell"
             aria-label="Notifications"
             onClick={(e) => {
@@ -465,7 +462,7 @@ export default function Page() {
           >
             <Bell />
             {pending.length > 0 && <i />}
-          </button>
+          </button>}
           <button
             className="profile"
             onClick={(e) => {
@@ -493,6 +490,12 @@ export default function Page() {
               ) : (
                 <>
                   <b>{u.name}</b>
+                  {simple && <>
+                    <small>{u.university}</small>
+                    <button onClick={()=>go("Reports")}>Attendance by subject</button>
+                    {student && <button onClick={()=>go("Devices")}>My devices</button>}
+                    <button onClick={()=>go("Help")}>Help</button>
+                  </>}
                   <button onClick={() => go("Settings")}>
                     Account settings
                   </button>
@@ -515,7 +518,7 @@ export default function Page() {
                 ? "Attendance session"
                 : page === "Reviews"
                   ? "Review queue"
-                  : page}
+                  : simple && page==="Dashboard" ? "Today" : simple && page==="Sessions"?"Attendance history":page}
             </h1>
             <span>
               <CalendarDays />
@@ -531,7 +534,7 @@ export default function Page() {
           {session ? (
             <Live id={session} user={u} back={() => go("Sessions")} />
           ) : page === "Dashboard" ? (
-            <Dashboard {...{ data, go, start, open, scan }} />
+            <Dashboard {...{ data, go, start, open, scan, starting }} />
           ) : page === "Schedule" ? (
             <section className="panel">
               <h2>Today's classes</h2>
@@ -594,15 +597,9 @@ export default function Page() {
             <section className="panel">
               <h2>Attendance support</h2>
               <p>
-                Faculty can start a timed session from Schedule and choose
-                Project QR. Students scan using their own account. Allow
-                location for this check only. Missing evidence goes to faculty
-                review.
-              </p>
-              <p>
-                Without a compatible phone, ask your instructor to review your
-                entry in the roster. To dispute a record, select it in Sessions
-                and submit a reason.
+                Start or scan a class from Today. Location is requested once per check.
+                Contact your university administrator for manual review if you cannot scan.
+                To request a correction, open a session in History and submit your reason.
               </p>
               <button className="link" onClick={() => go("Website")}>
                 Visit Rollcall
@@ -662,47 +659,7 @@ export default function Page() {
                     />
                   )}
                 </>
-              ) : modal.start ? (
-                <>
-                  <p>
-                    We’ll request your location once to compare with student
-                    scans. Without it, submissions require review.
-                  </p>
-                  <Form
-                    fields={{
-                      course: [
-                        modal.start,
-                        ...data.courses.filter(
-                          (c: any) => c.id !== modal.start.id,
-                        ),
-                      ],
-                      kind: [
-                        "Lecture",
-                        "Tutorial",
-                        "Practical",
-                        "Laboratory",
-                        "Seminar",
-                        "Workshop",
-                        "Examination",
-                        "Guest lecture",
-                        "Other",
-                      ],
-                      minutes: u.policy.minutes,
-                    }}
-                    button="Start session"
-                    submit={async (b: any) => {
-                      const id = await api("start", {
-                        ...b,
-                        fix: await locate(),
-                      });
-                      show(null);
-                      open(id);
-                    }}
-                  />
-                </>
-              ) : (
-                <p>No classes assigned.</p>
-              )}
+              ) : null}
             </section>
           </div>
         )

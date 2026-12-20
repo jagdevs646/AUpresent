@@ -50,7 +50,7 @@ export function Scanner({ close, notify, id }: any) {
     }
     run().catch(() =>
       set(
-        "Camera unavailable. Check browser permissions and HTTPS, or ask your instructor for a manual review.",
+        "Camera unavailable. Check browser permissions and HTTPS, or ask your administrator for a manual review.",
       ),
     );
     return () => {
@@ -75,6 +75,8 @@ export function Scanner({ close, notify, id }: any) {
   );
 }
 export function Live({ id, back, user }: any) {
+  const admin = user.role === "admin";
+  const [list, showList] = useState(admin);
   const [m, set] = useState<any>(),
     [now, tick] = useState(0),
     [err, error] = useState(""),
@@ -89,7 +91,7 @@ export function Live({ id, back, user }: any) {
       const params = new URLSearchParams({
         offset: String(offset),
         search: q,
-        limit: project ? "0" : "50",
+        limit: project || !list ? "0" : "50",
       });
       const data = await api("session/" + id + "?" + params);
       if (serial !== generation.current) return;
@@ -105,7 +107,7 @@ export function Live({ id, back, user }: any) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
-      await update();
+      if (!document.hidden) await update();
       if (!stopped) timer = setTimeout(refresh, 1200);
     }
     timer = setTimeout(refresh, q ? 180 : 0);
@@ -116,7 +118,7 @@ export function Live({ id, back, user }: any) {
       clearTimeout(timer);
       clearInterval(second);
     };
-  }, [id, q, offset, project]);
+  }, [id, q, offset, project, list]);
   async function act(action: string, student?: string) {
     const reason =
       student || action === "Reopen"
@@ -162,7 +164,7 @@ export function Live({ id, back, user }: any) {
             ← Sessions
           </button>
         )}
-        <button
+        {!admin && <button
           className="outline"
           onClick={() => {
             if (project)
@@ -173,12 +175,12 @@ export function Live({ id, back, user }: any) {
         >
           {project ? <Minimize /> : <Maximize />}
           {project ? "Exit projection" : "Project QR"}
-        </button>
+        </button>}
       </div>
       <center>
         <h1>{m.subject}</h1>
         {m.code} · Section {m.section} · {m.room} · {m.kind}
-        <div className="qr">
+        {admin?<p>{m.state} · {new Date(m.started).toLocaleString()}</p>:<div className="qr">
           {m.qr && m.qr.expires * 1000 > now ? (
             <>
               <QRCodeSVG value={m.qr.token} size={300} marginSize={4} />
@@ -197,7 +199,7 @@ export function Live({ id, back, user }: any) {
                 : m.state}
             </h2>
           )}
-        </div>
+        </div>}
         {!m.located && (
           <p>Faculty location unavailable. Scans require review.</p>
         )}
@@ -223,7 +225,8 @@ export function Live({ id, back, user }: any) {
         </div>
         {!project && (
           <div className="tools">
-            {actions[m.state].map((a: string) => (
+            {!admin && <button className="outline" onClick={()=>showList(!list)}>{list?"Hide roster":"View roster"}</button>}
+            {actions[m.state].filter((a:string)=>admin || ["Pause","Resume","Close"].includes(a)).map((a: string) => (
               <button key={a} className="outline" onClick={() => act(a)}>
                 {a}
                 {a === "Extend" ? " 5 min" : ""}
@@ -232,9 +235,9 @@ export function Live({ id, back, user }: any) {
           </div>
         )}
       </center>
-      {!project && (
+      {!project && err && <p role="alert">{err}</p>}
+      {!project && list && (
         <>
-          {err && <p role="alert">{err}</p>}
           <input
             value={q}
             maxLength={120}
@@ -242,7 +245,7 @@ export function Live({ id, back, user }: any) {
               move(0);
               search(e.target.value);
             }}
-            placeholder="Search by name, ID, status, device or location"
+            placeholder={admin?"Search by name, ID, status, device or location":"Search by name, ID or status"}
           />
           <div className="scroll">
             <table>
@@ -251,9 +254,7 @@ export function Live({ id, back, user }: any) {
                   {[
                     "Student",
                     "Attendance",
-                    "Device",
-                    "Location",
-                    "Review",
+                    ...(admin?["Device","Location","Review"]:[]),
                   ].map((t) => (
                     <th key={t}>{t}</th>
                   ))}
@@ -269,7 +270,7 @@ export function Live({ id, back, user }: any) {
                     <td>
                       <Badge s={r.status} />
                     </td>
-                    <td>{r.device || "—"}</td>
+                    {admin && <><td>{r.device || "—"}</td>
                     <td>{r.location || "—"}</td>
                     <td>
                       {r.status === "Processing" ? (
@@ -284,7 +285,7 @@ export function Live({ id, back, user }: any) {
                       ) : (
                         r.correction || "—"
                       )}
-                    </td>
+                    </td></>}
                   </tr>
                 ))}
               </tbody>

@@ -19,7 +19,7 @@ try {
     p.on("pageerror", console.log);
     p.setDefaultTimeout(60000);
     await p.goto("http://localhost:3000");
-    await p.getByText("Start attendance").first().waitFor();
+    await p.locator(".hero button").waitFor();
     return p;
   };
   const faculty = await context(),
@@ -29,7 +29,6 @@ try {
   await student.getByText("Demo · Student").click();
   await ready;
   await faculty.getByText("Start attendance").first().click();
-  await faculty.getByText("Start session").click();
   await faculty.locator(".qr svg").waitFor();
   const png = await faculty.locator(".qr svg").screenshot();
   await student.evaluate(async (data) => {
@@ -73,7 +72,21 @@ try {
     .locator(".notice")
     .filter({ hasText: "Pending verification" })
     .waitFor();
+  await faculty.getByText("View roster").click();
   await faculty.getByText("Pending verification").first().waitFor();
+  assert.equal(await faculty.getByText("Review",{exact:true}).count(),0);
+  const admin = await context();
+  await admin.locator(".profile").click();
+  await admin.getByText("Demo · University admin").click();
+  await admin.getByText("University management").waitFor();
+  await admin.locator("nav").getByText("Review queue").click();
+  await admin.locator("tbody tr").first().click();
+  await admin.locator("tbody tr").filter({hasText:"Pending verification"}).getByRole("button",{name:"Review",exact:true}).click();
+  admin.once("dialog", dialog=>dialog.accept("Confirmed in class"));
+  await admin.getByRole("button",{name:"Manually approved"}).click();
+  await faculty.getByText("Manually approved").first().waitFor();
+  await student.locator("nav").getByText("History").click();
+  await student.locator("tbody").getByText("Manually approved",{exact:true}).first().waitFor();
   assert.deepEqual(statuses, [503, 202, 200]);
   console.log(
     "Signed camera scan, offline queue, busy retry, receipt and roster passed",

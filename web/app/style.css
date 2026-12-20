@@ -855,3 +855,29 @@ video {
     padding-bottom: 100px;
   }
 }
+
+.simple .work {margin:0}
+.simple header {padding-inline:max(4%, (100% - 1120px) / 2)}
+.simple nav {margin:0;display:flex;gap:4px}
+.simple nav button {width:auto;gap:8px;padding:10px 14px}
+.simple main {max-width:1200px;padding-inline:min(4%,40px)}
+.simple .hero > div {max-width:60%;overflow-wrap:anywhere}
+.jump {width:100%;text-align:left;min-height:74px;overflow-wrap:anywhere}
+.jump svg {color:#918ba9;width:16px}
+.jump small {font-weight:450}
+.privacy {display:flex;align-items:center;gap:7px;margin-top:-7px;color:#67667b;line-height:1.55}
+.privacy svg {width:15px;height:15px}
+textarea {font:inherit;color:inherit;padding:12px;display:block;width:100%;margin-top:6px;border:1px solid var(--border);border-radius:9px;resize:vertical}
+@media(max-width:900px){ .simple .institution {display:none} }
+@media(max-width:600px){
+  .simple header {gap:6px}
+  .simple .logo {font-size:18px;gap:5px}
+  .simple .logo svg,.simple .avatar {width:30px;height:30px}
+  .simple nav svg {display:none}
+  .simple nav button {font-size:13px;padding:9px}
+  .simple .hero > div {max-width:100%}
+  .simple .hero p {max-width:230px;line-height:1.6}
+  .simple .hero {background-size:270px auto;background-position:right -70px bottom;padding-bottom:38px}
+  .jump {gap:7px}
+  .jump .badge {white-space:normal;max-width:42%}
+}
