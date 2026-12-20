@@ -26,7 +26,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import Dashboard, { Schedule, History, pct, day } from "./dashboard";
-import { ClassStart, SemesterHistory } from "./attendance";
+import { SemesterHistory } from "./attendance";
 import { Scanner, Live } from "./live";
 import { Form, Admin } from "./admin";
 import { api, register, sync, locate } from "./client";
@@ -102,7 +102,7 @@ function Site({ login }: any) {
     Features:
       "Rotating classroom QR codes, a live roster and reviewable attendance history help faculty spend less time on roll call.",
     "How it works":
-      "Start a session. Students scan a signed challenge. The server checks eligibility and evidence. Teachers review uncertain cases.",
+      "Start a session. Students scan a signed challenge. The server checks eligibility and evidence. Administrators review uncertain cases.",
     Universities:
       "Manage teaching assignments, daily classes, enrollment and institution-specific attendance thresholds.",
     Security:
@@ -236,6 +236,32 @@ export default function Page() {
   }, []);
   const u = data?.user;
   useEffect(() => {
+    if (page !== "Dashboard" || !["faculty","student"].includes(u?.role)) return;
+    let disposed = false, loading = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const update = async () => {
+      if (disposed || loading || document.hidden) return;
+      clearTimeout(timer);
+      loading = true;
+      try {
+        const today = await api("today");
+        if (!disposed) set((old:any) => old?.user?.id === u.id ? {...old,today} : old);
+      } catch {
+        if (!disposed) timer = setTimeout(update, 15000);
+      } finally { loading = false; }
+    };
+    timer = setTimeout(update, Math.min(data.today?.refresh_seconds ?? 1, 60)*1000+150);
+    document.addEventListener("visibilitychange",update);
+    window.addEventListener("online",update);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("online",update);
+    };
+  }, [page, u?.id, data?.today]);
+
+  useEffect(() => {
     if (u?.role !== "student") return;
     let alive = true;
     const retry = () =>
@@ -368,18 +394,20 @@ export default function Page() {
       window.scrollTo(0, 0);
     }
   };
-  const start = (c:any) => show({start:c});
-  const begin = async (c:any, headcount:number|null) => {
+  const start = async (c:any, headcount:number|null) => {
     if(starting) return;
     setStarting(c.id);
     msg("");
     try {
       const fix = await locate();
-      const id = await api("start",{course:c.id,fix,headcount});
+      const id = await api("start",{course:c.id,fix,headcount,scheduled_for:c.scheduled_for,revision:c.revision});
       show(null);
       open(id);
     }
-    finally { setStarting(""); }
+    catch (error:any) {
+      msg(error.message);
+      refresh("Dashboard").catch(()=>{});
+    } finally { setStarting(""); }
   };
   const scan = () =>
     ready
@@ -539,7 +567,7 @@ export default function Page() {
             </h1>
             <span>
               <CalendarDays />
-              {new Date().toLocaleDateString("en-US", {
+              {(data.today ? new Date(data.today.date+"T12:00:00") : new Date()).toLocaleDateString("en-US", {
                 weekday: "long",
                 month: "long",
                 day: "numeric",
@@ -638,10 +666,7 @@ export default function Page() {
           )}
         </main>
       </div>
-      {modal?.start ? (
-        <ClassStart course={modal.start} busy={!!starting} close={()=>show(null)}
-          submit={(n:number|null)=>begin(modal.start,n)}/>
-      ) : modal?.scan ? (
+      {modal?.scan ? (
         <Scanner
           close={() => show(null)}
           id={u.id}

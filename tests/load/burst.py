@@ -51,7 +51,7 @@ def fixture(c):
         (org,),
     ).fetchone()["id"]
     course = c.execute(
-        "insert into offerings(org,teacher,subject,code,room,section,department,campus,slot,duration) values(%s,%s,'Benchmark','CS','301','A','Test','Local','09:00',60) returning id",
+        "insert into offerings(org,teacher,subject,code,room,section,department,campus,slot,duration) values(%s,%s,'Benchmark','CS','301','A','Test','Local',date_trunc('hour',now() at time zone 'UTC')::time,60) returning id",
         (org, f),
     ).fetchone()["id"]
     students = []

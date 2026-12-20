@@ -14,7 +14,7 @@ import {
   Clock3,
   ArrowRight,
   ScanLine,
-  Plus,
+  QrCode,
   BookOpen,
   ChevronDown,
 } from "lucide-react";
@@ -161,52 +161,59 @@ function Trend({ sessions }: { sessions: any[] }) {
     </section>
   );
 }
-export function Schedule({ data, start, open, starting }: any) {
-  const { courses, user, sessions } = data;
-  return (
-    <div>
-      {courses.map((c: any, i: number) => {
-        let Icon = [CodeXml, Database, Network, Layers3][i % 4];
-        let current = sessions.find(
-          (s: any) => s.course === c.id && (active(s) || (s.state === "Paused" && Date.parse(s.ends)>Date.now())),
-        );
-        return (
-          <div className="course" key={c.id}>
-            <div className={"tile tone" + (i % 4)}>
-              <Icon />
-            </div>
-            <div className="grow">
-              <b>{c.subject}</b>
-              <small>
-                {c.code} · Section {c.section}
-              </small>
-              <small>
-                <Clock3 />
-                {clock(c.slot)} <MapPin />
-                {c.room}
-              </small>
-            </div>
-            {user.role === "faculty" ? (
-              current ? (
-                <button className="primary" onClick={() => open(current.id)}>
-                  View session
-                </button>
-              ) : (
-                <button className="outline" disabled={!!starting} onClick={() => start(c)}>
-                  Start <ChevronRight size={15} />
-                </button>
-              )
-            ) : current ? (
-              <Badge s="Live" />
-            ) : (
-              <span>{c.duration} min</span>
-            )}
-          </div>
-        );
-      })}
-      {!courses.length && <p>No classes assigned yet.</p>}
-    </div>
-  );
+function periodTime(c: any) {
+  return clock(c.slot) + " – " + clock(c.until);
+}
+export function Schedule({data,open}:any) {
+  const rows = data.today.rows;
+  return <div>
+    {rows.map((c:any,i:number)=>{
+      const Icon = [CodeXml, Database, Network, Layers3][i % 4];
+      return <div className="course period" key={c.id+c.scheduled_for}>
+        <div className={"tile tone"+(i%4)}><Icon/></div>
+        <div className="grow">
+          <b>{c.subject}</b>
+          <small>{c.code} · Section {c.section} · {c.room}</small>
+          <small><Clock3/>{periodTime(c)}</small>
+        </div>
+        {c.meeting ? <button className="link" onClick={()=>open(c.meeting)}>{c.phase}<ChevronRight/></button>
+          : <span className={"period-state "+c.phase}>{c.phase}</span>}
+      </div>
+    })}
+    {!rows.length && <p>No classes scheduled today.</p>}
+  </div>
+}
+
+function CurrentClass({today, start, starting, open}:any) {
+  const current = today.rows.filter((r:any)=>r.phase==="Now");
+  const live = today.rows.filter((r:any)=>["Live","Paused"].includes(r.phase));
+  const featured = [...current,...live];
+  if(!featured.length) {
+    const next=today.next;
+    return <div className="hero teaching"><div>
+      <div className="period-label">{next?"Up next":"Timetable"}</div>
+      <h1>{next?.subject ?? "No upcoming classes"}</h1>
+      {next ? <p>{next.date===today.date?"Today":day(next.date+"T12:00:00")} · {periodTime(next)} · {next.room} · Section {next.section}</p>
+        : <p>Your administrator manages your timetable.</p>}
+      {next && <small>Attendance opens when class begins.</small>}
+    </div></div>
+  }
+  return featured.map((c:any)=><div className="hero teaching" key={c.id+c.scheduled_for}><div>
+    <div className="period-label">{c.meeting ? "Attendance "+c.phase.toLowerCase() : "Teaching now"} · {periodTime(c)}</div>
+    <h1>{c.subject}</h1>
+    <p>{c.code} · Section {c.section} · {c.kind} · {c.room}</p>
+    {c.meeting ? <button className="primary" onClick={()=>open(c.meeting)}>View session <ArrowRight/></button> :
+      <form className="start-now" onSubmit={event=>{
+        event.preventDefault();
+        const n = new FormData(event.currentTarget).get("headcount");
+        start(c,n ? Number(n) : null);
+      }}>
+        <button className="primary" disabled={!!starting}><QrCode/>{starting===c.id?"Starting…":"Start attendance"}</button>
+        <input type="number" inputMode="numeric" min={1} max={2147483647} step={1}
+          name="headcount" placeholder="Headcount (optional)" aria-label="Headcount (optional)"
+          title="Leave blank to close automatically when the full roster is confirmed."/>
+      </form>}
+  </div></div>)
 }
 export function History({ data, open, limit }: any) {
   const [q, set] = useState(""),
@@ -293,28 +300,16 @@ export default function Dashboard({ data, go, start, open, scan, starting }: any
   const done = sessions.filter((s: any) => s.state === "Final"),
     pending = sessions.reduce((a: number, b: any) => a + b.pending, 0);
   if(user.role!=="admin"){
-    const now=new Date(), time=now.getHours()*60+now.getMinutes();
-    const live=sessions.find((s:any)=>(active(s)||s.state==="Paused") && Date.parse(s.ends)>Date.now());
-    const featured=live?courses.find((c:any)=>c.id===live.course):
-      courses.find((c:any)=>{
-        const [h,m]=c.slot.split(":").map(Number);
-        return h*60+m+c.duration>time && !sessions.some((s:any)=>s.course===c.id && day(s.started)===day(now));
-      }) || courses[0];
     return <>
-      <div className="hero"><div>
-        <h1>{student?"Hi, "+user.name.split(" ")[0]:featured?.subject || "No classes assigned"}</h1>
-        <p>{student?"Scan the QR displayed by your instructor.":featured?
-          [featured.code,"Section "+featured.section,featured.room,clock(featured.slot)].join(" · "):
-          "Contact your university administrator to set up your schedule."}</p>
-        {student?<button className="primary" onClick={scan}><ScanLine/>Scan QR code</button>:
-        featured && <button className="primary" disabled={!!starting} onClick={()=>live?open(live.id):start(featured)}>
-          <Plus/>{starting?"Starting…":live?"View session":"Start attendance"}
-        </button>}
-      </div></div>
+      {student ? <div className="hero"><div>
+        <h1>Hi, {user.name.split(" ")[0]}</h1>
+        <p>Scan the QR displayed by your instructor.</p>
+        <button className="primary" onClick={scan}><ScanLine/>Scan QR code</button>
+      </div></div> : <CurrentClass today={data.today} {...{start,starting,open}}/>}
       <small className="privacy"><MapPin/>Location is checked once when you {student?"scan":"start attendance"}. Uncertain scans go to your administrator.</small>
       <div className="split">
         <section className="panel">
-          <div className="line"><h2>Class schedule</h2><small>{courses.length} classes</small></div>
+          <div className="line"><h2>Today’s timetable</h2><small>{data.today.zone}</small></div>
           <Schedule {...{data,start,open,starting}}/>
         </section>
         <section className="panel">
@@ -333,7 +328,7 @@ export default function Dashboard({ data, go, start, open, scan, starting }: any
     </>
   }
   const stats = [
-    [CalendarDays, "Today's classes", courses.length, "Academics"],
+    [CalendarDays, "Today's classes", data.today.rows.length, "Academics"],
     [ClipboardCheck, "Sessions held", done.length, "Sessions"],
     [ChartNoAxesCombined, "Avg. attendance", pct(done) + "%", "Reports"],
     [Users, "Pending reviews", pending, "Reviews"],
@@ -358,7 +353,7 @@ export default function Dashboard({ data, go, start, open, scan, starting }: any
           <h2>University management</h2>
           {[
             ["People","Manage accounts","Add members or import a list"],
-            ["Academics","Classes & enrollment","Assign teachers, rooms and student rosters"],
+            ["Academics","Classes & enrollment","Set timetables, teachers, rooms and rosters"],
             ["Policy","Attendance rules",user.policy.minutes+" min per session · QR rotates every "+user.policy.seconds+"s"],
             ["Reviews","Review queue","Resolve flagged scans and correction requests"],
           ].map(([target,title,detail])=>

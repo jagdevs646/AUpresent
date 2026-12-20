@@ -1,3 +1,4 @@
+import { Timetable } from "./timetable";
 import { ImportPeople } from "./exchange";
 import { useState } from "react";
 import { api } from "./client";
@@ -13,7 +14,7 @@ export function Form({ title, fields, submit, button = "Save" }: any) {
         error("");
         try {
           await submit(Object.fromEntries(new FormData(f)));
-          if (!("seconds" in fields)) f.reset();
+          if (!("seconds" in fields) && Object.keys(fields).join()!=="zone") f.reset();
         } catch (e: any) {
           error(e.message);
         } finally {
@@ -195,24 +196,7 @@ export function Admin({ data, page, refresh, notify }: any) {
     );
   return (
     <>
-      <section className="panel">
-        <Form
-          title="Create daily class"
-          fields={{
-            teacher: members.filter((m: any) => m.role === "faculty"),
-            subject: "",
-            code: "",
-            section: "",
-            campus: "",
-            department: "",
-            room: "",
-            slot: "09:00",
-            duration: 60,
-            kind:["Lecture","Tutorial","Practical","Laboratory","Seminar","Workshop","Examination","Guest lecture","Other"],
-          }}
-          submit={(b: any) => save("courses", b)}
-        />
-      </section>
+      <Timetable data={data} save={save}/>
       <section className="panel">
         <p>Changes apply to future sessions. An unknown ID cancels the whole update.</p>
         <Form title="Manage enrollment" button="Update roster"
@@ -237,11 +221,6 @@ export function Admin({ data, page, refresh, notify }: any) {
           <div className="grow"><b>{t.name}</b><small>{t.starts} – {t.ends} · {t.zone}</small></div>
         </div>)}
       </section>
-      {list(
-        "Classes",
-        courses,
-        (x) => x.subject + " · " + x.section + " · " + x.kind + " · " + x.room + " · " + x.slot.slice(0,5) + " · " + x.size + " enrolled",
-      )}
     </>
   );
 }

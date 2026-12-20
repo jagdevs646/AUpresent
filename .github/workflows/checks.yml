@@ -22,4 +22,5 @@ jobs:
           export CHROME=$(which google-chrome)
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/api/config
           node web/smoke.mjs
+          node web/timetable-test.mjs
           bash scan-test.sh

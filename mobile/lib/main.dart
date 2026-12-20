@@ -6,6 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'service.dart';
+import 'timetable.dart';
 
 void main() => runApp(
   MaterialApp(
@@ -33,6 +34,18 @@ class _RollcallState extends State<Rollcall> {
   String note = '', mid = '';
   bool busy = true, ready = false, polling = false;
   Timer? timer, rotation;
+  final planAge = Stopwatch();
+  int nextUpdate = 0;
+  List get periods => home?['today']?['rows'] ?? [];
+  Json? get nextClass => home?['today']?['next'];
+  bool featured(Json row) => ['Now','Live','Paused'].contains(row['phase']);
+
+  void updatePlan(Json? plan) {
+    if (plan == null) return;
+    home?['today'] = plan;
+    nextUpdate = (plan['refresh_seconds'] as num).ceil().clamp(1,60);
+    planAge..reset()..start();
+  }
   String portal = 'student';
   final freshness = Stopwatch();
   int lifetime = 0;
@@ -133,6 +146,7 @@ class _RollcallState extends State<Rollcall> {
       }),
     );
     home = d;
+    updatePlan(d["today"]);
     if (student) await sync();
   }
 
@@ -143,7 +157,8 @@ class _RollcallState extends State<Rollcall> {
 
   Future<void> poll(Timer t) async {
     if (busy || polling || home == null) return;
-    if (mid.isEmpty && (!student || t.tick % 5 != 0)) return;
+    final refresh = planAge.elapsed.inSeconds >= nextUpdate;
+    if (mid.isEmpty && !refresh && (!student || t.tick % 5 != 0)) return;
     polling = true;
     final current = mid;
     try {
@@ -153,8 +168,15 @@ class _RollcallState extends State<Rollcall> {
           displaySession(m);
           if (note == 'Connection unavailable. Retrying…') note = '';
         }
-      } else if (student && t.tick % 5 == 0) {
-        await sync();
+      } else {
+        if (student && t.tick % 5 == 0) await sync();
+        if (refresh) {
+          final id = user?['id'];
+          nextUpdate = planAge.elapsed.inSeconds + 15;
+          final plan = await service.api('today');
+          if (mounted && id == user?['id'] && mid.isEmpty) updatePlan(plan);
+          if (note == 'Connection unavailable. Retrying…') note = '';
+        }
       }
     } catch (_) {
       if (mid == current && live != null) {
@@ -243,51 +265,15 @@ class _RollcallState extends State<Rollcall> {
       ),
     ],
   );
-  Future<void> openClass(Json course) async {
-    final current = currentClass(course['id']);
-    if (current == null) {
-      String value = '';
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (dialog) => StatefulBuilder(builder: (context, redraw) {
-          final n = int.tryParse(value);
-          final valid = value.isEmpty || (n != null && n > 0 && n <= 2147483647);
-          return AlertDialog(
-            title: Text(course['subject']),
-            content: SingleChildScrollView(child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'Headcount (optional)',
-                    errorText: valid ? null : 'Enter a positive whole number',
-                  ),
-                  onChanged: (v) => redraw(() => value = v.trim()),
-                ),
-                const SizedBox(height: 12),
-                const Text('Leave blank to use the full roster. Attendance closes when the target or full roster is confirmed.'),
-              ],
-            )),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-              FilledButton(
-                onPressed: valid ? () => Navigator.pop(dialog, value) : null,
-                child: const Text('Start session'),
-              ),
-            ],
-          );
-        }),
-      );
-      if (choice == null || !mounted) return;
-      mid = await service.api('start', {
-        'course': course['id'],
-        'headcount': int.tryParse(choice),
-        'fix': await location(),
-      });
-    } else {
-      mid = current;
-    }
+  Future<void> openClass(Json course, int? headcount) async {
+    nextUpdate = 0;
+    mid = course['meeting'] ?? await service.api('start', {
+      'course': course['id'],
+      'revision': course['revision'],
+      'scheduled_for': course['scheduled_for'],
+      'headcount': headcount,
+      'fix': await location(),
+    });
     final Json response = await service.api('session/$mid?limit=0');
     if (mounted) displaySession(response);
   }
@@ -301,6 +287,7 @@ class _RollcallState extends State<Rollcall> {
         TextButton(
           onPressed: () => setState(() {
             mid = '';
+            nextUpdate = 0;
             live = null;
           }),
           child: const Text('Back to classes'),
@@ -368,23 +355,22 @@ class _RollcallState extends State<Rollcall> {
     return expected != null && expected < size ? expected : size;
   }
 
-  String? currentClass(String course) {
-    for (final row in home!['sessions']) {
-      if (row['course'] == course &&
-          ['Open', 'Paused'].contains(row['state']) &&
-          DateTime.parse(row['ends']).isAfter(DateTime.now())) {
-        return row['id'] as String;
-      }
-    }
-    return null;
-  }
-
   Widget dashboard() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(user!['name'], style: Theme.of(context).textTheme.headlineMedium),
       Text(user!['university']),
       const SizedBox(height: 20),
+      if (!student) ...[
+        for (final row in periods.where((r)=>featured(r)))
+          TeachingNow(key: ValueKey("${row['id']}:${row['scheduled_for']}:${row['meeting']}"),
+            period:row, busy:busy, onStart:(course,n)=>run(()=>openClass(course,n))),
+        if (!periods.any((r)=>featured(r)))
+          if (nextClass != null)
+            ListTile(title:Text("Up next · ${nextClass!['subject']}"),
+              subtitle:Text("${nextClass!['date']} · ${nextClass!['slot']} – ${nextClass!['until']} · ${nextClass!['room']}"))
+          else const Text("No upcoming classes. Your administrator manages your timetable."),
+      ],
       const Text(
         'Location is requested once per start or scan to compare proximity. Uncertain scans go to your administrator.',
       ),
@@ -395,22 +381,15 @@ class _RollcallState extends State<Rollcall> {
           label: const Text('Scan attendance'),
         ),
       const SizedBox(height: 20),
-      Text('Today', style: Theme.of(context).textTheme.titleLarge),
-      for (final c in home!['courses'])
-        Card(
-          child: ListTile(
-            title: Text(c['subject']),
-            subtitle: Text("${c['slot']} · ${c['room']}"),
-            trailing: student
-                ? null
-                : TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => run(() => openClass(c)),
-                    child: Text(currentClass(c['id']) == null ? 'Start' : 'View'),
-                  ),
-          ),
-        ),
+      Text("Today · ${home?['today']?['zone'] ?? 'Offline'}",style: Theme.of(context).textTheme.titleLarge),
+      if (periods.isEmpty && home?['today']!=null) const Text('No classes scheduled today.'),
+      for (final c in periods)
+        Card(child:ListTile(
+          title:Text(c['subject']),
+          subtitle:Text("${c['slot']} – ${c['until']} · ${c['room']} · Section ${c['section']}"),
+          trailing:Text(c['phase']),
+          onTap:c['meeting']==null || busy ? null : ()=>run(()=>openClass(c,null)),
+        )),
       const SizedBox(height: 20),
       if (student)
         OutlinedButton.icon(

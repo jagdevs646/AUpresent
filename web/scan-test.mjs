@@ -28,9 +28,8 @@ try {
   const ready = student.waitForResponse((r) => r.url().includes("/register"));
   await student.getByText("Demo · Student").click();
   await ready;
-  await faculty.getByText("Start attendance").first().click();
   await faculty.getByLabel("Headcount (optional)").fill("1");
-  await faculty.getByText("Start session",{exact:true}).click();
+  await faculty.getByText("Start attendance",{exact:true}).click();
   await faculty.locator(".qr svg").waitFor();
   await faculty.evaluate(() => document.fonts.ready);
   // Sample every animation frame, including the gap between signed challenges.

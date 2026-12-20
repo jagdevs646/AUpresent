@@ -53,14 +53,19 @@ def seed():
                 )
                 for i in range(64)
             ]
-            for j, (subject, number, room, slot, size) in enumerate(
+            # Always include one current period in the local, fictional demo.
+            hour = c.execute(
+                "select extract(hour from now() at time zone 'UTC')::int as hour"
+            ).fetchone()["hour"]
+            for j, (subject, number, room, size) in enumerate(
                 [
-                    ("Data Structures", "CS 201", "Room 302", "09:00", 48),
-                    ("Database Systems", "CS 305", "Lab 204", "11:00", 36),
-                    ("Computer Networks", "CS 310", "Room 105", "14:00", 52),
-                    ("Operating Systems", "CS 302", "Hall B", "16:00", 42),
+                    ("Data Structures", "CS 201", "Room 302", 48),
+                    ("Database Systems", "CS 305", "Lab 204", 36),
+                    ("Computer Networks", "CS 310", "Room 105", 52),
+                    ("Operating Systems", "CS 302", "Hall B", 42),
                 ]
             ):
+                slot = f"{(hour + j * 2) % 24:02}:00"
                 course = c.execute(
                     "insert into offerings(org,teacher,subject,code,room,section,department,campus,slot,duration) values(%s,%s,%s,%s,%s,%s,'Computer Science','Main Campus',%s,60) returning id",
                     (org, faculty, subject, number, room, chr(65 + j), slot),

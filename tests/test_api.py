@@ -1,3 +1,4 @@
+from functools import cache
 import time, base64, os, json, uuid
 from concurrent.futures import ThreadPoolExecutor
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -19,6 +20,8 @@ def b64(data):
     return base64.b64encode(data).decode()
 
 
+# Reuse each sample login so this suite stays within the actual per-IP limit.
+@cache
 def client(identifier, code="westbridge"):
     cl = httpx.Client(base_url=API, trust_env=False, headers={"x-rollcall": "1"})
     assert cl.post(
@@ -58,6 +61,14 @@ def signing(s, key):
     return sign
 
 
+def simultaneous_fixture(home):
+    # Exercise simultaneous independent QR windows in the isolated worker tests.
+    with pool.connection() as c:
+        scope(c,home["user"]["org"])
+        c.execute("""update offerings set slot=date_trunc('hour',now() at time zone 'UTC')::time
+                     where teacher=%s""",(home["user"]["id"],))
+
+
 def test_flows():
     pool.open()
     f = client("cs101")
@@ -69,6 +80,7 @@ def test_flows():
     sign = signing(s, key)
     foreign = signing(other, key)
     home = f.get("/api/home").json()
+    simultaneous_fixture(home)
     courses = home["courses"]
     admin = client("admin")
     roster = "/api/roster/" + courses[0]["id"]
@@ -170,8 +182,10 @@ def test_flows():
     assert f.get(path2).json()["accepted_count"] == 1
 
     # A smaller target and a blank target both close from the worker, without UI polling.
+    for course in courses:
+        assert admin.post("/api/timetable/"+course["id"],json=dict(periods=[],revision=1)).is_success
     lesson = dict(teacher=home["user"]["id"],subject="Seminar",code="AT1",
-                  room="A",section="A",campus="Main",department="CS",slot="18:00",duration=60)
+                  room="A",section="A",campus="Main",department="CS",slot=time.strftime("%H:00",time.gmtime()),duration=60)
     assert admin.post("/api/courses", json=lesson).is_success
     cid = next(x["id"] for x in f.get("/api/home").json()["courses"] if x["code"] == "AT1")
     enroll_path = "/api/roster/" + cid
@@ -179,7 +193,9 @@ def test_flows():
     assert admin.post(enroll_path, json=pair).is_success
     for target in (1, None):
         if target is None:
-            assert admin.post(enroll_path, json=dict(operation="Remove", identifiers=["2026002"])).is_success
+            assert admin.post("/api/timetable/"+cid,json=dict(periods=[],revision=1)).is_success
+            cid = admin.post("/api/courses", json={**lesson,"code":"AT2"}).json()
+            assert admin.post("/api/roster/"+cid,json=dict(operation="Enroll",identifiers=["2026001"])).is_success
         session_id = f.post("/api/start", json=dict(course=cid, headcount=target, fix=fix())).json()
         url = "/api/session/" + session_id
         m = f.get(url).json()
@@ -313,6 +329,7 @@ def test_exchange():
 def test_pagination_and_receipt_privacy():
     f = client("cs101", "hill")
     data = f.get("/api/home").json()
+    simultaneous_fixture(data)
     course = data["courses"][0]
     path = (
         "/api/session/"
@@ -351,3 +368,105 @@ def test_pagination_and_receipt_privacy():
         == 404
     )
     assert s.post("/internal/intake", json=[]).status_code == 403
+    assert f.post(path, json={"action": "Close"}).is_success
+
+
+def test_admin_timetable():
+    from datetime import datetime, timezone, timedelta
+    from zoneinfo import ZoneInfo
+
+    admin, teacher, student = (
+        client("admin", "hill"),
+        client("cs101", "hill"),
+        client("2026001", "hill"),
+    )
+    other = client("admin")
+    zone = "Asia/Kolkata"
+    local = datetime.now(timezone.utc).astimezone(ZoneInfo(zone))
+    weekday = local.isoweekday()
+    hours = dict(days=[weekday], slot=local.strftime("%H:00"), duration=60)
+    for denied in teacher, student:
+        assert (
+            denied.post("/api/timetable-zone", json={"zone": zone}).status_code == 403
+        )
+    assert (
+        admin.post("/api/timetable-zone", json={"zone": "Unknown/Test"}).status_code
+        == 422
+    )
+    assert admin.post("/api/timetable-zone", json={"zone": zone}).is_success
+    courses = admin.get("/api/home").json()["courses"]
+    for course in courses:
+        assert admin.post(
+            "/api/timetable/" + course["id"],
+            json=dict(periods=[], revision=course["revision"]),
+        ).is_success
+    course = courses[-1]
+    cid = course["id"]
+    path = "/api/timetable/" + cid
+    update = dict(periods=[hours], revision=2)
+    for denied in teacher, student, other:
+        assert denied.post(path, json=update).status_code == 403
+    assert (
+        admin.post(path, json={**update, "periods": [hours, hours]}).status_code == 409
+    )
+    assert (
+        admin.post(
+            path, json={**update, "periods": [{**hours, "days": [9]}]}
+        ).status_code
+        == 422
+    )
+    assert admin.post(path, json=update).is_success
+    assert admin.post(path, json=update).status_code == 409
+    assert (
+        admin.post("/api/timetable/" + courses[0]["id"], json=update).status_code == 409
+    )
+    today = teacher.get("/api/today").json()
+    assert today["date"] == str(local.date()) and today["zone"] == zone
+    assert len(today["rows"]) == 1
+    row = today["rows"][0]
+    assert row["id"] == cid and row["phase"] == "Now"
+    assert student.get("/api/today").json()["rows"] == [row]
+    body = dict(
+        course=cid, scheduled_for=row["scheduled_for"], revision=row["revision"]
+    )
+    assert teacher.post("/api/start", json={**body, "revision": 1}).status_code == 409
+    assert (
+        teacher.post(
+            "/api/start", json={**body, "scheduled_for": str(local - timedelta(days=1))}
+        ).status_code
+        == 409
+    )
+    assert student.post("/api/start", json=body).status_code == 403
+    assert (
+        teacher.post("/api/start", json=dict(course=courses[0]["id"])).status_code
+        == 409
+    )
+    assert admin.post(
+        path, json=dict(periods=[{**hours, "days": [weekday % 7 + 1]}], revision=3)
+    ).is_success
+    plan = teacher.get("/api/today").json()
+    assert not plan["rows"] and plan["next"]["date"] == str(
+        local.date() + timedelta(days=1)
+    )
+    assert teacher.post("/api/start", json={"course": cid}).status_code == 409
+    term = dict(
+        name="Earlier",
+        starts=str(local.date() - timedelta(days=30)),
+        ends=str(local.date() - timedelta(days=1)),
+        zone=zone,
+    )
+    semester = admin.post("/api/semesters", json=term).json()
+    assert admin.post(
+        path, json={**update, "semester": semester, "revision": 4}
+    ).is_success
+    assert not teacher.get("/api/today").json()["rows"]
+    assert admin.post(path, json={**update, "revision": 5}).is_success
+    mid = teacher.post("/api/start", json={**body, "revision": 6}).json()
+    assert teacher.get("/api/today").json()["rows"][0]["meeting"] == mid
+    assert admin.post(path, json=dict(periods=[], revision=6)).is_success
+    assert teacher.get("/api/today").json()["rows"][0]["meeting"] == mid
+    assert not student.get("/api/today").json()["rows"]
+    assert admin.post(path, json={**update, "revision": 7}).is_success
+    assert teacher.post("/api/session/" + mid, json={"action": "Close"}).is_success
+    assert teacher.get("/api/today").json()["rows"][0]["phase"] == "Recorded"
+    assert teacher.post("/api/start", json=dict(course=cid)).status_code == 409

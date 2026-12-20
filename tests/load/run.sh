@@ -25,6 +25,7 @@ sed '/^alter role /d;/^select .*create role/d' database/001.sql | docker exec -i
 docker exec -i rollcall-db psql -U postgres -d "$db" -v ON_ERROR_STOP=1 <database/002.sql >>"$dir/schema.log" 2>&1
 docker exec -i rollcall-db psql -U postgres -d "$db" -v ON_ERROR_STOP=1 <database/004.sql >>"$dir/schema.log" 2>&1
 docker exec -i rollcall-db psql -U postgres -d "$db" -v ON_ERROR_STOP=1 <database/005.sql >>"$dir/schema.log" 2>&1
+docker exec -i rollcall-db psql -U postgres -d "$db" -v ON_ERROR_STOP=1 <database/006.sql >>"$dir/schema.log" 2>&1
 .venv/bin/uvicorn backend.main:app --workers 2 --host 127.0.0.1 --port 8115 --no-access-log --timeout-graceful-shutdown 12 >"$dir/api.log" 2>&1 &
 apipid=$!
 NODE_ENV=production PORT=3115 BIND_HOST=127.0.0.1 NEXT_DIR=$PWD/.next/load-web API_ORIGIN=http://127.0.0.1:8115 node web/server.cjs >"$dir/web.log" 2>&1 &

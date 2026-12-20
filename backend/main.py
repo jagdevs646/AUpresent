@@ -12,6 +12,8 @@ from psycopg_pool import PoolTimeout
 from .intake import accept, Entry, authenticate_batch
 from .drain import worker
 from .traffic import Traffic
+from . import timetable
+from psycopg.types.json import Jsonb
 from .hosted import prepare, progress
 from psycopg.errors import UniqueViolation, ForeignKeyViolation
 from uuid import UUID
@@ -253,6 +255,31 @@ def lead(b: Lead):
         )
 
 
+def assigned_courses(c, u, sizes=True):
+    if u["role"] == "student":
+        return c.execute(
+            """select o.id,o.subject,o.code,o.section,o.room,o.slot,o.duration,o.kind,
+              o.periods,o.revision,s.starts,s.ends
+              from enrollment e join offerings o on o.id=e.course
+              left join semesters s on s.id=o.semester
+              where e.student=%s order by o.slot,o.code""",
+            (u["id"],),
+        ).fetchall()
+    return c.execute(
+        """select o.*,s.starts,s.ends,case when %s then (select count(*) from enrollment e where e.course=o.id) end as size
+           from offerings o left join semesters s on s.id=o.semester
+           where (%s='admin' or o.teacher=%s) order by slot,code""",
+        (sizes, u["role"], u["id"]),
+    ).fetchall()
+
+
+@app.get("/api/today")
+def today(db=authenticated):
+    c, u = db
+    require(u["role"] in ("faculty", "student"))
+    return timetable.schedule(c, u, assigned_courses(c, u, sizes=False))
+
+
 @app.get("/api/home")
 def home(db=authenticated, view: str = ""):
     c, u = db
@@ -266,12 +293,9 @@ def home(db=authenticated, view: str = ""):
                 "select * from leads order by created desc limit 50"
             ).fetchall(),
         )
+    courses = assigned_courses(c,u)
+    plan = timetable.schedule(c,u,courses)
     if u["role"] == "student":
-        courses = c.execute(
-            """select o.id,o.subject,o.code,o.section,o.room,o.slot,o.duration,o.kind
-            from enrollment e join offerings o on o.id=e.course
-            where e.student=%s order by o.slot,o.code""", (u["id"],)
-        ).fetchall()
         sessions = c.execute(
             """select m.id,m.course,m.started,m.ends,m.state,m.kind,o.subject,o.code,o.room,
             1 as total,(r.status in ('Present','Late','Manually approved'))::int as attended,
@@ -283,11 +307,6 @@ def home(db=authenticated, view: str = ""):
         ).fetchall()
     else:
         args = (u["role"], u["id"], u["role"], u["id"])
-        courses = c.execute(
-            """select o.*,(select count(*) from enrollment e where e.course=o.id) as size from offerings o
-     where (%s!='faculty' or teacher=%s) and (%s!='student' or exists(select from enrollment where course=o.id and student=%s)) order by slot""",
-            args,
-        ).fetchall()
         sessions = c.execute(
             """select m.id,m.course,m.started,m.ends,m.state,m.kind,o.subject,o.code,o.room,
      count(*) as total,count(*) filter(where r.status in ('Present','Late','Manually approved')) as attended,
@@ -324,7 +343,7 @@ def home(db=authenticated, view: str = ""):
         ).fetchall()
     return dict(
         user=u, courses=courses, sessions=sessions, members=members, devices=devices,
-        semesters=semesters,
+        semesters=semesters, today=plan,
     )
 
 
@@ -460,6 +479,57 @@ def toggle_member(id: UUID, db=authenticated):
 from datetime import time as Slot
 
 
+class Zone(BaseModel):
+    zone: str = Field(min_length=1, max_length=80)
+
+
+@app.post("/api/timetable-zone")
+def set_zone(b: Zone, db=authenticated):
+    c, u = db
+    require(u["role"] == "admin")
+    timetable.check_zone(b.zone)
+    old = c.execute(
+        "select timetable_zone from institutions where id=%s for update", (u["org"],)
+    ).fetchone()
+    c.execute(
+        "update institutions set timetable_zone=%s where id=%s", (b.zone, u["org"])
+    )
+    audit(c, u, "Timetable time zone", old["timetable_zone"], b.zone)
+
+
+@app.post("/api/timetable/{course}")
+def reschedule(course: UUID, b: timetable.Timetable, db=authenticated):
+    c, u = db
+    require(u["role"] == "admin")
+    row = c.execute(
+        "select * from offerings where id=%s for update", (course,)
+    ).fetchone()
+    require(row)
+    require(
+        row["revision"] == b.revision,
+        "The timetable changed. Refresh and try again.",
+        409,
+    )
+    timetable.validate(c, row["teacher"], b.periods, b.semester, course)
+    periods = b.model_dump(mode="json")["periods"]
+    first = periods[0] if periods else row
+    c.execute(
+        """update offerings set periods=%s,semester=%s,slot=%s,duration=%s,
+        revision=revision+1 where id=%s""",
+        (Jsonb(periods), b.semester, first["slot"], first["duration"], course),
+    )
+    audit(
+        c,
+        u,
+        "Timetable changed",
+        course,
+        row["semester"],
+        timetable.periods(row),
+        b.semester,
+        periods,
+    )
+
+
 class Course(BaseModel):
     teacher: UUID
     subject: str
@@ -468,9 +538,23 @@ class Course(BaseModel):
     campus: str
     section: str
     department: str
-    slot: Slot
-    duration: int = Field(ge=1, le=360)
-    kind: Literal["Lecture","Tutorial","Practical","Laboratory","Seminar","Workshop","Examination","Guest lecture","Other"] = "Lecture"
+    slot: Slot | None = None
+    duration: int | None = Field(default=None, ge=1, le=360)
+    periods: list[timetable.Period] | None = Field(
+        default=None, min_length=1, max_length=32
+    )
+    semester: UUID | None = None
+    kind: Literal[
+        "Lecture",
+        "Tutorial",
+        "Practical",
+        "Laboratory",
+        "Seminar",
+        "Workshop",
+        "Examination",
+        "Guest lecture",
+        "Other",
+    ] = "Lecture"
 
 
 def member(c, id, role):
@@ -485,12 +569,40 @@ def member(c, id, role):
 def course(b: Course, db=authenticated):
     c, u = db
     require(u["role"] == "admin")
-    member(c, b.teacher, "faculty")
-    c.execute(
-        "insert into offerings(org,teacher,subject,code,room,campus,section,department,slot,duration,kind) values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-        (u["org"], *b.model_dump().values()),
-    )
-    audit(c, u, "Offering created", b.code)
+    periods = b.periods
+    if periods is None:
+        require(b.slot is not None and b.duration, "Enter a teaching time", 422)
+        try:
+            periods = [
+                timetable.Period(
+                    days=list(range(1, 8)), slot=b.slot, duration=b.duration
+                )
+            ]
+        except ValueError:
+            require(False, "Enter a valid teaching time", 422)
+    timetable.validate(c, b.teacher, periods, b.semester)
+    times = [p.model_dump(mode="json") for p in periods]
+    row = c.execute(
+        """insert into offerings(org,teacher,subject,code,room,campus,section,department,slot,duration,kind,periods,semester)
+           values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+        (
+            u["org"],
+            b.teacher,
+            b.subject,
+            b.code,
+            b.room,
+            b.campus,
+            b.section,
+            b.department,
+            periods[0].slot,
+            periods[0].duration,
+            b.kind,
+            Jsonb(times),
+            b.semester,
+        ),
+    ).fetchone()
+    audit(c,u,"Offering created",row["id"],b.code,b.teacher,times,b.semester)
+    return row["id"]
 
 
 @app.post("/api/enroll/{course}/{student}")
@@ -536,6 +648,8 @@ def edit_roster(course: UUID, b: RosterEdit, db=authenticated):
 
 
 class Start(BaseModel):
+    scheduled_for: datetime | None = None
+    revision: int | None = None
     course: UUID
     headcount: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
     fix: Fix | None = None
@@ -546,23 +660,44 @@ def start(b: Start, db=authenticated):
     c, u = db
     require(u["role"] == "faculty")
     offering = c.execute(
-        "select kind from offerings where id=%s and teacher=%s for update", (b.course, u["id"])
+        """select o.*,s.starts,s.ends from offerings o left join semesters s on s.id=o.semester
+           where o.id=%s and o.teacher=%s for update of o""",
+        (b.course, u["id"]),
     ).fetchone()
     require(offering)
+    plan = timetable.schedule(c, u, [offering])
+    current = next(
+        (
+            r
+            for r in plan["rows"]
+            if r["phase"] in ("Now", "Live", "Paused")
+            and (b.scheduled_for is None or b.scheduled_for == r["scheduled_for"])
+        ),
+        None,
+    )
+    require(
+        current and b.revision in (None, offering["revision"]),
+        "No current class at this time. Check Today or contact your administrator.",
+        409,
+    )
+    if current.get("meeting"):
+        return current["meeting"]
+    scheduled_for = current["scheduled_for"]
     current = c.execute(
         """select id from meetings where course=%s and state in ('Open','Paused')
-        and ends>clock_timestamp() for update""", (b.course,)
+        and ends>clock_timestamp() for update""",
+        (b.course,),
     ).fetchone()
-    if current:
-        return current["id"]
+    require(not current, "Close the existing attendance session first.", 409)
     c.execute(
         "update meetings set state='Closed' where course=%s and state in ('Open','Paused') and ends<=clock_timestamp()",
         (b.course,),
     )
     mid = c.execute(
-        """insert into meetings(org,course,ends,policy,fix,kind) select id,%s,clock_timestamp()+(policy->>'minutes')::int*interval '1 minute',policy,%s,%s from institutions where id=%s returning id""",
+        """insert into meetings(org,course,scheduled_for,ends,policy,fix,kind) select id,%s,%s,clock_timestamp()+(policy->>'minutes')::int*interval '1 minute',policy,%s,%s from institutions where id=%s returning id""",
         (
             b.course,
+            scheduled_for,
             seal(b.fix.model_dump()) if b.fix else None,
             offering["kind"],
             u["org"],

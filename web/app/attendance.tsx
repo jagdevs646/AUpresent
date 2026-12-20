@@ -1,46 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { api } from "./client";
 import { Badge, day, pct } from "./dashboard";
-
-export function ClassStart({ course, busy, close, submit }: any) {
-  const [error, setError] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
-  return (
-    <dialog className="panel start-box" ref={dialog} aria-labelledby="start-title"
-      onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
-      <form onSubmit={async event => {
-        event.preventDefault();
-        if (busy) return;
-        const value = new FormData(event.currentTarget).get("headcount");
-        setError("");
-        try {
-          await submit(value ? Number(value) : null);
-        } catch (err: any) {
-          setError(err.message);
-        }
-      }}>
-        <div className="line">
-          <h2 id="start-title">{course.subject}</h2>
-          <button type="button" disabled={busy} aria-label="Cancel" onClick={close}><X /></button>
-        </div>
-        <p>{course.code} · Section {course.section} · {course.room}</p>
-        <label>Headcount (optional)
-          <input type="number" name="headcount" min="1" step="1" max="2147483647"
-            inputMode="numeric" placeholder="How many students are here?" />
-        </label>
-        <p>Attendance saves and closes when this many students are confirmed or the full roster is confirmed. Leave blank to use the full roster.</p>
-        {error && <p role="alert">{error}</p>}
-        <button disabled={busy} className="primary">{busy ? "Starting…" : "Start session"}</button>
-      </form>
-    </dialog>
-  );
-}
 
 type Term = { id: string; name: string; starts: string; ends: string; current_term: boolean };
 export function SemesterHistory({data, onSelect}: any) {

@@ -940,3 +940,33 @@ textarea {font:inherit;color:inherit;padding:12px;display:block;width:100%;margi
   .qr-timer {font-size:12px}
   .live .summary {gap:14px 8px}
 }
+
+.teaching .period-label {font-size:13px;color:var(--accent);font-weight:650;margin-bottom:9px}
+.teaching + .teaching {margin-top:12px}
+.teaching .start-now {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.start-now input {width:190px;min-height:44px;border-color:#dbc9c7;font-size:14px}
+.start-now .primary {min-height:44px}
+.period-state {color:#646a81;font-size:12px;font-weight:550}
+.period-state.Now {color:#17664f;background:#e2f6ef;border-radius:16px;padding:5px 11px}
+.period .grow,.assignment .grow {min-width:0;overflow-wrap:anywhere}
+.assignment + .assignment {border-top:1px solid var(--border)}
+.assignment {padding-bottom:12px}
+.schedule-editor {margin:14px 0}
+.schedule-editor .tools {margin:18px 0 0}
+.schedule-editor .tools .link {margin-right:auto}
+.schedule-editor label {display:block}
+.period-edit {display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-top:15px;padding:14px;background:#f7f8fc;border-radius:12px}
+.period-edit input[type=number] {width:95px;display:block}
+.period-edit .link {height:42px;margin-left:auto}
+.weekday {display:flex;gap:4px;margin-top:7px;flex-wrap:wrap}
+.weekday button {min-height:40px;padding:0 10px;background:white;border:1px solid var(--border);font-size:13px;border-radius:7px}
+.weekday button[aria-pressed=true] {background:var(--accent);color:white}
+@media(max-width:680px){
+ .simple .hero.teaching {background-image:none;padding:22px 18px;min-height:0}
+ .simple .hero.teaching > div,.start-now .primary,.start-now input {width:100%}
+ .start-now input {font-size:16px}
+ .simple .hero.teaching p {max-width:none}
+ .assignment .course {flex-wrap:wrap}
+ .period-edit {padding:10px;gap:8px}
+ .weekday button {padding:0 5px;font-size:12px}
+}
