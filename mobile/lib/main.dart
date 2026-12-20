@@ -149,7 +149,7 @@ class _RollcallState extends State<Rollcall> {
     try {
       if (current.isNotEmpty) {
         final m = await service.api('session/$current?limit=0');
-        if (mid == current) {
+        if (mounted && mid == current) {
           displaySession(m);
           if (note == 'Connection unavailable. Retrying…') note = '';
         }
@@ -294,6 +294,8 @@ class _RollcallState extends State<Rollcall> {
 
   Widget session() {
     final m = live;
+    final remaining = lifetime - freshness.elapsedMilliseconds;
+    final interval = (m?['policy']?['seconds'] as int? ?? 5) * 1000;
     return Column(
       children: [
         TextButton(
@@ -317,6 +319,24 @@ class _RollcallState extends State<Rollcall> {
                     ? (DateTime.parse(m['ends']).isAfter(DateTime.parse(m['server']))
                         ? 'Refreshing…' : 'Window expired')
                     : m['state'])),
+            ),
+          ),
+          SizedBox(
+            width: 280,
+            height: 32,
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(m['qr']?['token']),
+              tween: Tween<double>(
+                begin: (remaining / interval).clamp(0.0, 1.0).toDouble(),
+                end: 0,
+              ),
+              duration: Duration(milliseconds: remaining > 0 ? remaining : 0),
+              builder: (context, fraction, child) => Column(children: [
+                LinearProgressIndicator(value: remaining > 0 ? fraction : 0, minHeight: 3),
+                const SizedBox(height: 4),
+                Text(remaining > 0 ? 'Refresh in ${(fraction * interval / 1000).ceil()}s' : '',
+                  style: Theme.of(context).textTheme.bodySmall),
+              ]),
             ),
           ),
           const SizedBox(height: 12),
