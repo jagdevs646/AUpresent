@@ -11,7 +11,7 @@ void main() => runApp(
   MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorSchemeSeed: const Color(0xff6844e9),
+      colorSchemeSeed: const Color(0xff18243c),
       useMaterial3: true,
     ),
     home: const Rollcall(),
@@ -32,7 +32,28 @@ class _RollcallState extends State<Rollcall> {
   Json? home, live;
   String note = '', mid = '';
   bool busy = true, ready = false, polling = false;
-  Timer? timer;
+  Timer? timer, rotation;
+  String portal = 'student';
+  final freshness = Stopwatch();
+  int lifetime = 0;
+  bool get facultyTheme => (user?['role'] ?? portal) == 'faculty';
+
+  void displaySession(Json m) {
+    rotation?.cancel();
+    live = m;
+    freshness..reset()..start();
+    final qr = m['qr'];
+    lifetime = qr == null ? 0 : ((qr['expires'] as num)*1000).round() -
+        DateTime.parse(m['server']).millisecondsSinceEpoch;
+    if (lifetime > 0) {
+      final sessionId = mid;
+      rotation = Timer(Duration(milliseconds: lifetime + 10), () {
+        if (!mounted || mid != sessionId) return;
+        setState(() {});
+        if (timer != null) unawaited(poll(timer!));
+      });
+    }
+  }
   Json? get user => home?['user'];
   bool get student => user?['role'] == 'student';
   @override
@@ -64,6 +85,7 @@ class _RollcallState extends State<Rollcall> {
   @override
   void dispose() {
     timer?.cancel();
+    rotation?.cancel();
     for (final field in [code, identifier, password]) {
       field.dispose();
     }
@@ -127,13 +149,19 @@ class _RollcallState extends State<Rollcall> {
     try {
       if (current.isNotEmpty) {
         final m = await service.api('session/$current?limit=0');
-        if (mid == current) live = m;
+        if (mid == current) {
+          displaySession(m);
+          if (note == 'Connection unavailable. Retrying…') note = '';
+        }
       } else if (student && t.tick % 5 == 0) {
         await sync();
       }
     } catch (_) {
-      live = null;
-      note = 'Connection unavailable. Retrying…';
+      if (mid == current && live != null) {
+        lifetime = 0;
+      } else if (mid == current) {
+        note = 'Connection unavailable. Retrying…';
+      }
     } finally {
       polling = false;
       if (mounted) setState(() {});
@@ -170,10 +198,26 @@ class _RollcallState extends State<Rollcall> {
   Widget login() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Sign in', style: Theme.of(context).textTheme.headlineMedium),
+      SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'student', label: Text('Student')),
+          ButtonSegment(value: 'faculty', label: Text('Faculty')),
+        ],
+        selected: {portal},
+        showSelectedIcon: false,
+        onSelectionChanged: busy ? null : (selected) => setState(() {
+          portal = selected.first;
+          identifier.clear();
+          password.clear();
+          note = '';
+        }),
+      ),
+      const SizedBox(height: 24),
+      Text(facultyTheme ? 'Faculty sign in' : 'Student sign in',
+          style: Theme.of(context).textTheme.headlineMedium),
       for (final entry in {
         'Institution code': code,
-        'Student or faculty ID': identifier,
+        (facultyTheme ? 'Faculty ID' : 'Student ID'): identifier,
         'Password': password,
       }.entries)
         TextField(
@@ -186,6 +230,7 @@ class _RollcallState extends State<Rollcall> {
         onPressed: ready && !busy
             ? () => run(() async {
                 await service.api('login', {
+                  'portal': portal,
                   'code': code.text,
                   'identifier': identifier.text,
                   'password': password.text,
@@ -198,6 +243,55 @@ class _RollcallState extends State<Rollcall> {
       ),
     ],
   );
+  Future<void> openClass(Json course) async {
+    final current = currentClass(course['id']);
+    if (current == null) {
+      String value = '';
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(builder: (context, redraw) {
+          final n = int.tryParse(value);
+          final valid = value.isEmpty || (n != null && n > 0 && n <= 2147483647);
+          return AlertDialog(
+            title: Text(course['subject']),
+            content: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Headcount (optional)',
+                    errorText: valid ? null : 'Enter a positive whole number',
+                  ),
+                  onChanged: (v) => redraw(() => value = v.trim()),
+                ),
+                const SizedBox(height: 12),
+                const Text('Leave blank to use the full roster. Attendance closes when the target or full roster is confirmed.'),
+              ],
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: valid ? () => Navigator.pop(dialog, value) : null,
+                child: const Text('Start session'),
+              ),
+            ],
+          );
+        }),
+      );
+      if (choice == null || !mounted) return;
+      mid = await service.api('start', {
+        'course': course['id'],
+        'headcount': int.tryParse(choice),
+        'fix': await location(),
+      });
+    } else {
+      mid = current;
+    }
+    final Json response = await service.api('session/$mid?limit=0');
+    if (mounted) displaySession(response);
+  }
+
   Widget session() {
     final m = live;
     return Column(
@@ -213,15 +307,22 @@ class _RollcallState extends State<Rollcall> {
           const LinearProgressIndicator()
         else ...[
           Text(m['subject'], style: Theme.of(context).textTheme.headlineSmall),
-          if (m['qr'] != null)
-            QrImageView(
-              data: m['qr']['token'],
-              backgroundColor: Colors.white,
-              size: 310,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 310),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: m['qr'] != null && lifetime > freshness.elapsedMilliseconds
+                ? QrImageView(data: m['qr']['token'], backgroundColor: Colors.white)
+                : Center(child: Text(m['state'] == 'Open'
+                    ? (DateTime.parse(m['ends']).isAfter(DateTime.parse(m['server']))
+                        ? 'Refreshing…' : 'Window expired')
+                    : m['state'])),
             ),
-          Text(
-            '${m['state']} · ${(m['counts'] as Map).entries.where((e) => e.key != 'Unmarked').fold<int>(0, (n, e) => n + (e.value as int))} of ${(m['counts'] as Map).values.fold<int>(0, (n, e) => n + (e as int))} marked',
           ),
+          const SizedBox(height: 12),
+          Text('${m["accepted_count"]} of ${targetFor(m)} confirmed'),
+          if (m['auto_closed'] == true)
+            const Text('Attendance saved · Closed automatically'),
           if (!m['located'])
             const Text('Location unavailable. Scans require review.'),
           if (m['state'] == 'Open')
@@ -239,6 +340,12 @@ class _RollcallState extends State<Rollcall> {
         ],
       ],
     );
+  }
+
+  int targetFor(Json m) {
+    final size = m['roster_size'] as int? ?? 0;
+    final expected = m['expected_count'] as int?;
+    return expected != null && expected < size ? expected : size;
   }
 
   String? currentClass(String course) {
@@ -279,19 +386,22 @@ class _RollcallState extends State<Rollcall> {
                 : TextButton(
                     onPressed: busy
                         ? null
-                        : () => run(() async {
-                            mid = currentClass(c['id']) ?? await service.api('start', {
-                              'course': c['id'],
-                              'fix': await location(),
-                            });
-                            live = await service.api('session/$mid?limit=0');
-                          }),
+                        : () => run(() => openClass(c)),
                     child: Text(currentClass(c['id']) == null ? 'Start' : 'View'),
                   ),
           ),
         ),
       const SizedBox(height: 20),
-      ExpansionTile(title: const Text('Attendance history'), children: [
+      if (student)
+        OutlinedButton.icon(
+          icon: const Icon(Icons.history),
+          label: const Text('Attendance history'),
+          onPressed: busy ? null : () => Navigator.push<void>(context, MaterialPageRoute(
+            builder: (_) => SemesterPage(service: service, home: home!),
+          )),
+        )
+      else
+        ExpansionTile(title: const Text('Attendance history'), children: [
       for (final s in home!['sessions'].take(25))
         ListTile(
           title: Text(s['subject']),
@@ -303,7 +413,17 @@ class _RollcallState extends State<Rollcall> {
     ],
   );
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => Theme(
+    data: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: facultyTheme ? const Color(0xff7b1d19) : const Color(0xff18243c),
+        primary: facultyTheme ? const Color(0xff7b1d19) : const Color(0xff18243c),
+        onPrimary: Colors.white,
+      ),
+      scaffoldBackgroundColor: Colors.white,
+    ),
+    child: Scaffold(
     appBar: AppBar(
       title: const Text('Rollcall'),
       actions: [
@@ -351,5 +471,98 @@ class _RollcallState extends State<Rollcall> {
         ],
       ),
     ),
+    ),
+  );
+}
+
+class SemesterPage extends StatefulWidget {
+  final Service service;
+  final Json home;
+  const SemesterPage({super.key, required this.service, required this.home});
+
+  @override
+  State<SemesterPage> createState() => _SemesterPageState();
+}
+
+class _SemesterPageState extends State<SemesterPage> {
+  String selected = '';
+  late Future<List<dynamic>> records;
+  List get terms => widget.home['semesters'] ?? [];
+
+  @override
+  void initState() {
+    super.initState();
+    for (final t in terms) {
+      if (t['current_term'] == true) {
+        selected = t['id'];
+        break;
+      }
+    }
+    records = read();
+  }
+
+  Future<List<dynamic>> read() async {
+    if (selected.isEmpty) return widget.home['sessions'];
+    return await widget.service.api('semesters/$selected');
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Attendance history')),
+    body: SafeArea(child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(children: [
+        DropdownButton<String>(
+          value: selected,
+          isExpanded: true,
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Recent classes')),
+            for (final t in terms)
+              DropdownMenuItem(value: t['id'] as String, child: Text(t['name'])),
+          ],
+          onChanged: (id) => setState(() {
+            selected = id ?? '';
+            records = read();
+          }),
+        ),
+        if (terms.isEmpty) const Text('Your administrator has not added semester dates yet.'),
+        Expanded(child: FutureBuilder<List<dynamic>>(
+          future: records,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(child: TextButton(
+                onPressed: () => setState(() => records = read()),
+                child: const Text('Could not load attendance. Retry'),
+              ));
+            }
+            final rows = snapshot.data!;
+            if (rows.isEmpty) return const Center(child: Text('No classes in this period.'));
+            final done = rows.where((r) => r['state'] == 'Final').toList();
+            final count = done.where((r) => r['attended'] == 1).length;
+            return ListView.builder(
+              itemCount: rows.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return ListTile(
+                    title: Text(done.isEmpty ? 'No finalized classes' :
+                      '${(count * 100 / done.length).round()}% attendance'),
+                    subtitle: Text('$count of ${done.length} finalized classes attended'),
+                  );
+                }
+                final row = rows[index - 1];
+                return ListTile(
+                  title: Text(row['subject']),
+                  subtitle: Text(row['class_date'] ?? row['started'].substring(0, 10)),
+                  trailing: Text(row['status']),
+                );
+              },
+            );
+          },
+        )),
+      ]),
+    )),
   );
 }

@@ -25,7 +25,7 @@ export function Form({ title, fields, submit, button = "Save" }: any) {
       <div className="fields">
         {Object.entries(fields).map(([key, opt]: any) => (
           <label key={key}>
-            {key.replaceAll("_", " ")}
+            {({code:title?.includes("sign in")?"Institution code":"Code", identifier:"Assigned ID",otp:"Authenticator code",zone:"Time zone",starts:"Start date",ends:"End date",kind:"Session type"} as Record<string,string>)[key] || key.replaceAll("_"," ")}
             {key==="identifiers"?<textarea name={key} required rows={4} placeholder="Paste student IDs separated by commas or line breaks"/>:Array.isArray(opt) ? (
               <select
                 required
@@ -44,7 +44,7 @@ export function Form({ title, fields, submit, button = "Save" }: any) {
             ) : (
               <input
                 type={
-                  key === "password"
+                  ["starts","ends"].includes(key) ? "date" : key === "password"
                     ? "password"
                     : key === "slot"
                       ? "time"
@@ -54,7 +54,7 @@ export function Form({ title, fields, submit, button = "Save" }: any) {
                           ? "number"
                           : "text"
                 }
-                required={key !== "otp"}
+                required
                 name={key}
                 defaultValue={opt}
               />
@@ -227,6 +227,15 @@ export function Admin({ data, page, refresh, notify }: any) {
             notify(result.changed+" updated · "+result.unchanged+" unchanged");
           }}
         />
+      </section>
+      <section className="panel">
+        <Form title="Add semester" button="Save semester"
+          fields={{name:"",starts:"",ends:"",zone:Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"}}
+          submit={(b:any)=>save("semesters",b)}/>
+        <p>History includes both dates in this time zone. Choose a unique name, such as Autumn 2026.</p>
+        {data.semesters?.map((t:any)=><div className="course" key={t.id}>
+          <div className="grow"><b>{t.name}</b><small>{t.starts} – {t.ends} · {t.zone}</small></div>
+        </div>)}
       </section>
       {list(
         "Classes",

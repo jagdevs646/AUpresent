@@ -29,7 +29,28 @@ try {
   await student.getByText("Demo · Student").click();
   await ready;
   await faculty.getByText("Start attendance").first().click();
+  await faculty.getByLabel("Headcount (optional)").fill("1");
+  await faculty.getByText("Start session",{exact:true}).click();
   await faculty.locator(".qr svg").waitFor();
+  await faculty.evaluate(() => document.fonts.ready);
+  // Sample every animation frame, including the gap between signed challenges.
+  const drift = await faculty.evaluate(async () => {
+    const frame = document.querySelector(".qr-frame");
+    const timer = document.querySelector(".qr-timer");
+    const summary = document.querySelector(".summary");
+    const original = frame.innerHTML;
+    const samples = [];
+    let rotated = false;
+    const start = performance.now();
+    while (performance.now() - start < 6500) {
+      await new Promise(requestAnimationFrame);
+      if (frame.querySelector("svg") && frame.innerHTML !== original) rotated = true;
+      samples.push([frame.getBoundingClientRect().height, timer.getBoundingClientRect().top,
+        summary.getBoundingClientRect().top]);
+    }
+    return {rotated, stable:samples.every(row => row.every((v,i)=>Math.abs(v-samples[0][i])<1))};
+  });
+  assert.deepEqual(drift,{rotated:true,stable:true});
   const png = await faculty.locator(".qr svg").screenshot();
   await student.evaluate(async (data) => {
     const image = new Image();
@@ -85,8 +106,10 @@ try {
   admin.once("dialog", dialog=>dialog.accept("Confirmed in class"));
   await admin.getByRole("button",{name:"Manually approved"}).click();
   await faculty.getByText("Manually approved").first().waitFor();
+  await faculty.getByText(/Closed automatically/).waitFor();
+  assert.equal(await faculty.locator(".qr svg").count(),0);
   await student.locator("nav").getByText("History").click();
-  await student.locator("tbody").getByText("Manually approved",{exact:true}).first().waitFor();
+  await student.locator(".history-view").getByText("Manually approved",{exact:true}).first().waitFor();
   assert.deepEqual(statuses, [503, 202, 200]);
   console.log(
     "Signed camera scan, offline queue, busy retry, receipt and roster passed",

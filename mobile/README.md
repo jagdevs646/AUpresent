@@ -14,3 +14,5 @@ Faculty can start daily classes, display rotating codes and close attendance. Un
 The secure storage plugin holds session credentials, cached profile and key material. SQLite contains an owner ID, random record ID and AES-GCM encrypted payload. P-256 signs the exact UTF-8 evidence. The Dart signing key is accessible in process memory. No hardware-backed signing or application attestation is claimed. Do not reuse a development install for another deployment.
 
 Native signing, application identifiers, launcher artwork, iOS keychain configuration, permission prompts, background behavior and physical-device compatibility require validation before distribution. No binary was distributed. Recheck Android SDK, Gradle and iOS deployment targets against the locked plugin versions and test both release builds.
+
+Select Student or Faculty at sign-in. Student history lists recent classes and semesters configured by the university. Faculty can leave the headcount blank to close on the full active roster. A saved session can still have pending reviews. The mobile app needs the API and database from the same release.

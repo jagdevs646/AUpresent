@@ -4,7 +4,7 @@ The teaching and student web views focus on Today and History. Faculty initiate 
 
 ## Rollout
 
-Back up the database and apply database/004.sql as migration owner before deploying the API. No paid dependencies are required. Verify the five-second default, enrollment, cross-university restrictions, duplicate starts, signed offline retry and administrator review in an isolated environment. Monitor the review queue and provide a manual alternative for students without devices. Do not use this pilot for paid attendance.
+Back up the database and apply database/004.sql and database/005.sql as migration owner before deploying the API. No paid dependencies are required. Verify the five-second default, enrollment, cross-university restrictions, duplicate starts, signed offline retry and administrator review in an isolated environment. Monitor the review queue and provide a manual alternative for students without devices. Do not use this pilot for paid attendance.
 
 ## Verification boundary
 

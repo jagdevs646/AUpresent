@@ -22,6 +22,7 @@ const fs = require("node:fs");
     await p.goto("http://127.0.0.1:3115");
     await p.getByText("Start attendance").first().click();
     const opened = Date.now();
+    await p.getByText("Start session",{exact:true}).click();
     await p.getByText("Project QR").click({ timeout: 60000 });
     await p.addScriptTag({
       content: fs.readFileSync(web.resolve("jsqr"), "utf8"),

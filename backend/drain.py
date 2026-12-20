@@ -1,6 +1,7 @@
 """Crash recovery requires no lease timer: all writes and removal share the row lock."""
 
 import asyncio
+from collections import Counter
 import json
 import logging
 import random
@@ -109,6 +110,14 @@ async def drain_batch(c, org):
                     [r["meeting"], r["id"], status, reasons, digest(key)],
                 )
             )
+        # Match the lock order used by admissions and administrator decisions.
+        # Only accepted transitions need a counter change.
+        deltas = Counter(mid for mid, _, status, *_ in updates if status in ("Present", "Late"))
+        if deltas:
+            await c.fetch(
+                "select id from meetings where id=any($1::uuid[]) order by id for no key update",
+                list(deltas),
+            )
         # The receipt and final record must commit together with every audit link.
         changed = await c.fetchval(
             """
@@ -131,6 +140,14 @@ async def drain_batch(c, org):
         )
         if changed != len(rows):
             raise RuntimeError("Receipt reservation count mismatch")
+        for mid, delta in deltas.items():
+            closed = await c.fetchrow(
+                "select * from apply_attendance_delta($1,$2)", mid, delta
+            )
+            if closed:
+                events.append((None, "Attendance auto-closed", [
+                    mid, closed["accepted"], closed["target"]
+                ]))
         await c.execute(
             "update queue_depth set pending=pending-$2,last_served=clock_timestamp() where org=$1",
             org,

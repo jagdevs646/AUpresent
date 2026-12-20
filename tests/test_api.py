@@ -97,7 +97,7 @@ def test_flows():
     assert set(active["rows"][0]) == {"name","identifier","student","status"}
 
     def start(n):
-        b = dict(course=courses[n]["id"], minutes=5, fix=fix())
+        b = dict(course=courses[n]["id"], minutes=5, fix=fix(), headcount=1 if n else None)
         assert h.post("/api/start", json=b).status_code == 403
         assert s.post("/api/start", json=b).status_code == 403
         path = "/api/session/" + f.post("/api/start", json=b).json()
@@ -105,6 +105,8 @@ def test_flows():
         assert s.get(path).status_code == 403
         return path, f.get(path).json()["qr"]["token"]
 
+    for invalid in [0, -1, 1.5, True, "2"]:
+        assert f.post("/api/start", json=dict(course=courses[1]["id"], headcount=invalid)).status_code == 422
     path, token = start(0)
 
     def send(body, cl=s):
@@ -130,6 +132,11 @@ def test_flows():
     assert send(sign(token2, fix(46))).json()["status"] == "Flagged"
     path3, token3 = start(2)
     assert send(sign(token3, fix(acc=900))).json()["status"] == "Pending verification"
+    assert f.get(path2).json()["accepted_count"] == 0
+    assert f.get(path3).json()["state"] == "Open"
+    assert f.get(path).json()["accepted_count"] == 1
+    assert f.get(path).json()["expected_count"] is None
+    assert f.get(path).json()["state"] == "Open"
     path4, token4 = start(3)
     time.sleep(6.1)
     offline = sign(token4, fix())
@@ -155,6 +162,49 @@ def test_flows():
     ).is_success
     assert f.post(path4, json=dict(action="Finalize")).status_code == 403
     assert admin.post(path4, json=dict(action="Finalize")).status_code == 409
+    # Manual approval counts exactly once. A flagged scan alone cannot close a session.
+    assert admin.post(path2, json=denied).is_success
+    closed = f.get(path2).json()
+    assert closed["state"] == "Closed" and closed["auto_closed"] and not closed["qr"]
+    assert admin.post(path2, json=denied).is_success
+    assert f.get(path2).json()["accepted_count"] == 1
+
+    # A smaller target and a blank target both close from the worker, without UI polling.
+    lesson = dict(teacher=home["user"]["id"],subject="Seminar",code="AT1",
+                  room="A",section="A",campus="Main",department="CS",slot="18:00",duration=60)
+    assert admin.post("/api/courses", json=lesson).is_success
+    cid = next(x["id"] for x in f.get("/api/home").json()["courses"] if x["code"] == "AT1")
+    enroll_path = "/api/roster/" + cid
+    pair = dict(operation="Enroll", identifiers=["2026001","2026002"])
+    assert admin.post(enroll_path, json=pair).is_success
+    for target in (1, None):
+        if target is None:
+            assert admin.post(enroll_path, json=dict(operation="Remove", identifiers=["2026002"])).is_success
+        session_id = f.post("/api/start", json=dict(course=cid, headcount=target, fix=fix())).json()
+        url = "/api/session/" + session_id
+        m = f.get(url).json()
+        assert m["roster_size"] == (2 if target else 1)
+        assert m["expected_count"] == target
+        packet = sign(m["qr"]["token"], fix())
+        assert send(packet).json()["status"] == "Present"
+        assert send(packet).json()["status"] == "Present"
+        m = f.get(url).json()
+        assert m["state"] == "Closed" and m["auto_closed"] and m["qr"] is None
+        assert m["accepted_count"] == 1
+
+    from datetime import timedelta, timezone
+    today = datetime.now(timezone.utc).date()
+    term = dict(name="Current term", starts=str(today-timedelta(days=35)), ends=str(today), zone="UTC")
+    assert f.post("/api/semesters", json=term).status_code == 403
+    assert admin.post("/api/semesters", json={**term,"zone":"Invalid/Zone"}).status_code == 422
+    sid = admin.post("/api/semesters", json=term).json()
+    history = "/api/semesters/" + sid
+    assert other.get(history).status_code == 403
+    assert f.get(history).status_code == 403
+    own = s.get(history).json()
+    assert any(r["state"]=="Final" for r in own)
+    assert any(r["id"]==session_id and r["status"]=="Present" for r in own)
+    assert all(r["id"]!=session_id for r in t.get(history).json())
     shared = signing(t, key)
     assert send(shared(token4), t).status_code == 409
     assert (

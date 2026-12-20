@@ -8,7 +8,9 @@ body {
   font:
     14px "Inter Variable",
     sans-serif;
-  --purple: #6844e9;
+  --accent: #18243c;
+  --wash: #eef1f6;
+  --secondary: #781d19;
   --muted: #72778e;
   --border: #e7e8f0;
 }
@@ -31,7 +33,7 @@ button {
   transition: 0.15s;
 }
 button:hover {
-  color: var(--purple);
+  color: var(--accent);
 }
 button:disabled {
   opacity: 0.6;
@@ -132,24 +134,24 @@ header,
   padding: 11px 16px;
 }
 .primary {
-  background: var(--purple);
+  background: var(--accent);
   color: white;
-  box-shadow: 0 2px 3px #6441ce26;
+  box-shadow: 0 2px 3px #17233b22;
 }
 .primary:hover {
-  background: #5533c6;
+  background: var(--secondary);
   color: white;
 }
 .outline {
-  border: 1px solid #dcd4ff;
-  background: #faf9ff;
-  color: #6243da;
+  border: 1px solid var(--border);
+  background: var(--wash);
+  color: var(--accent);
 }
 .outline:hover {
-  background: #eeeaff;
+  background: var(--wash);
 }
 .link {
-  color: var(--purple);
+  color: var(--accent);
   gap: 6px;
   font-weight: 600;
 }
@@ -213,8 +215,8 @@ nav button,
 }
 nav .chosen,
 nav button:hover {
-  color: #6741e5;
-  background: #f0ecff;
+  color: var(--accent);
+  background: var(--wash);
 }
 nav .chosen {
   font-weight: 640;
@@ -245,12 +247,12 @@ em {
   margin-left: auto;
 }
 em {
-  background: #f2edff;
+  background: var(--wash);
   font-size: 12px;
   font-style: normal;
   padding: 2px 6px;
   border-radius: 7px;
-  color: var(--purple);
+  color: var(--accent);
 }
 .work {
   margin-left: 232px;
@@ -273,7 +275,7 @@ header {
   gap: 10px;
 }
 .institution svg {
-  color: #6844df;
+  color: var(--accent);
   width: 24px;
   height: 24px;
 }
@@ -310,7 +312,7 @@ header {
   place-items: center;
   border-radius: 50%;
   overflow: hidden;
-  background: #eee8ff;
+  background: var(--wash);
 }
 .avatar img {
   width: 100%;
@@ -332,7 +334,7 @@ main {
   width: 17px;
 }
 .hero {
-  background: #eeeaff url(/campus.svg) right bottom / auto 100% no-repeat;
+  background: var(--wash) url(/campus.svg) right bottom / auto 100% no-repeat;
   overflow: hidden;
   border-radius: 17px;
   display: flex;
@@ -343,7 +345,7 @@ main {
 .hero h1 {
   font-size: 27px;
   letter-spacing: -1px;
-  color: #231d49;
+  color: #18243c;
 }
 .hero p {
   margin: 7px 0 19px;
@@ -365,7 +367,7 @@ main {
   border-radius: 14px;
 }
 .stat:hover {
-  border-color: #c6b8ff;
+  border-color: var(--accent);
 }
 .stat small {
   font-weight: 500;
@@ -385,8 +387,8 @@ main {
   height: 23px;
 }
 .tone0 {
-  color: #7048ed;
-  background: #f0ebff;
+  color: var(--accent);
+  background: var(--wash);
 }
 .tone1 {
   color: #2981ed;
@@ -520,7 +522,7 @@ th {
 }
 tbody tr:hover {
   cursor: pointer;
-  background: #faf9ff;
+  background: var(--wash);
 }
 .badge {
   display: inline-flex;
@@ -642,7 +644,7 @@ label select {
 }
 .site .hero > div {
   max-width: 400px;
-  background: #eeeaffde;
+  background: #ffffffde;
   padding: 20px;
   border-radius: 12px;
 }
@@ -880,4 +882,61 @@ textarea {font:inherit;color:inherit;padding:12px;display:block;width:100%;margi
   .simple .hero {background-size:270px auto;background-position:right -70px bottom;padding-bottom:38px}
   .jump {gap:7px}
   .jump .badge {white-space:normal;max-width:42%}
+}
+
+/* Navy, oxblood and paper white. Color never conveys a role by itself. */
+.theme-student {--accent:#18243c;--wash:#eaf0f7;--secondary:#7b1d19}
+.theme-faculty {--accent:#7b1d19;--wash:#faeeeb;--secondary:#18243c}
+.theme-admin {--accent:#192740;--wash:#f4efe9;--secondary:#791f1b}
+.theme-console {--accent:#302f32;--wash:#efeff1;--secondary:#761e1a}
+.shell {min-height:100dvh;background:#f6f7f9}
+.hero {background-blend-mode:luminosity}
+.shell header {border-top:3px solid var(--accent)}
+.theme-admin aside,.theme-console aside {border-top:3px solid var(--secondary)}
+.theme-admin .stat:last-child,.theme-admin .institution svg {color:var(--secondary)}
+.login {gap:14px;padding-top:clamp(18px,7vh,80px)}
+.login .panel {border-top:4px solid var(--accent);box-shadow:0 16px 40px #17233b0c}
+.login .logo {justify-self:center;height:auto;color:var(--accent)}
+.login .primary,.start-box .primary {width:100%;min-height:46px}
+.login .fields {margin:20px 0}
+.login .fields label {text-transform:none}
+.login .panel > p,.start-box p {font-size:13px;line-height:1.6;margin:14px 0}
+.login.theme-admin .panel {border-top-color:var(--secondary)}
+.login.theme-admin .primary {background:var(--secondary)}
+.login.theme-console .role-picker {background:#e1e2e4}
+.role-picker {display:flex;gap:2px;margin:0 0 24px;background:var(--wash);padding:4px;border-radius:12px}
+.role-picker button {flex:1;border-radius:9px;padding:10px 4px;font-size:13px}
+.role-picker button[aria-pressed=true] {background:var(--accent);color:white}
+.login :focus-visible,.shell :focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.start-box {width:min(420px,92vw);color:inherit}
+.start-box::backdrop {background:#101d365c}
+.start-box label {display:block;font-weight:600;text-transform:none;margin-top:22px}
+.start-box input,.login input {min-height:44px;font-size:16px}
+.history-view .fields {margin-top:0}
+.history-view select {margin-top:6px}
+.term-total {padding:16px;background:var(--wash);border-radius:12px;margin:18px 0 8px;font-size:13px}
+.term-total b {font-size:24px;font-variant-numeric:tabular-nums}
+.live .qr {width:min(100%,320px);margin-inline:auto;display:grid;gap:8px;justify-items:center}
+.live.project .qr {width:min(100%,55vh)}
+.qr-frame {width:100%;aspect-ratio:1;background:white;display:grid;place-items:center;overflow:hidden}
+.live .qr-frame svg {display:block;width:100%;height:100%}
+.qr-timer {position:relative;display:flex;justify-content:space-between;gap:6px;width:100%;max-width:290px;padding-top:10px;line-height:20px;font-size:13px;color:#525c6d;white-space:nowrap}
+.qr-timer::before,.qr-timer i {content:"";position:absolute;inset:0 0 auto;height:3px;border-radius:3px;background:var(--border)}
+.qr-timer i {background:var(--accent);transform-origin:left}
+.qr-timer,.count-progress,.summary {font-variant-numeric:tabular-nums}
+.count-progress,.saved {margin:18px auto;max-width:350px;display:grid;gap:6px}
+.count-progress progress {width:100%;height:8px;accent-color:var(--accent)}
+.live .saved {color:#126147;background:#e6f5ef;padding:14px;border-radius:12px}
+.live .summary>div {min-width:72px}
+@media(max-width:540px){
+  .login {padding:24px 16px;gap:20px}
+  .login .panel {padding:18px}
+  .role-picker button {font-size:12px;padding-inline:2px}
+  .login.theme-student .panel {background:transparent;border:0;box-shadow:none;padding:4px}
+  .theme-student .hero {background-image:none;min-height:0;padding:20px}
+  .theme-student .hero .primary {min-height:44px;width:100%;font-size:14px}
+  .theme-student .hero > div {width:100%}
+  .theme-student .hero p {max-width:none}
+  .qr-timer {font-size:12px}
+  .live .summary {gap:14px 8px}
 }

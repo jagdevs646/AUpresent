@@ -114,14 +114,14 @@ function Trend({ sessions }: { sessions: any[] }) {
           <svg viewBox="0 0 380 160" preserveAspectRatio="none">
             <defs>
               <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
-                <stop stopColor="#8061f5" stopOpacity=".32" />
-                <stop offset="1" stopColor="#8061f5" stopOpacity=".01" />
+                <stop stopColor="var(--accent)" stopOpacity=".32" />
+                <stop offset="1" stopColor="var(--accent)" stopOpacity=".01" />
               </linearGradient>
             </defs>
             <path d={path + " V160 H" + coords[0][0] + "Z"} fill="url(#fill)" />
             <path
               d={path}
-              stroke="#7251ed"
+              stroke="var(--accent)"
               fill="none"
               strokeWidth="3"
               vectorEffect="non-scaling-stroke"
@@ -132,7 +132,7 @@ function Trend({ sessions }: { sessions: any[] }) {
                 cx={x}
                 cy={y}
                 r="4.3"
-                stroke="#7251ed"
+                stroke="var(--accent)"
                 strokeWidth="2.6"
                 fill="white"
               >
@@ -168,7 +168,7 @@ export function Schedule({ data, start, open, starting }: any) {
       {courses.map((c: any, i: number) => {
         let Icon = [CodeXml, Database, Network, Layers3][i % 4];
         let current = sessions.find(
-          (s: any) => s.course === c.id && (active(s) || s.state === "Paused"),
+          (s: any) => s.course === c.id && (active(s) || (s.state === "Paused" && Date.parse(s.ends)>Date.now())),
         );
         return (
           <div className="course" key={c.id}>

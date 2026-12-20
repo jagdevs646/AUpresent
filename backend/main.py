@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import asyncpg
 from fastapi import Query
 from fastapi.concurrency import run_in_threadpool
@@ -164,6 +164,7 @@ authenticated = Depends(auth, scope="function")
 
 
 class Login(BaseModel):
+    portal: Literal["student", "faculty", "admin", "console"] | None = None
     code: str = Field(max_length=60)
     identifier: str = Field(max_length=100)
     password: str = Field(default="", max_length=256)
@@ -209,7 +210,7 @@ def login(body: Login, response: Response):
                     )
                 except VerifyMismatchError:
                     pass
-        if not valid:
+        if not valid or (body.portal and body.portal != m["role"]):
             audit(c, m or {"org": i["id"]}, "Sign-in failed")
             c.commit()
             raise HTTPException(401, "Check sign-in details")
@@ -314,9 +315,63 @@ def home(db=authenticated, view: str = ""):
         "select d.member,m.name,d.key,d.trusted,d.created from devices d join members m on d.member=m.id where %s='admin' or member=%s",
         (u["role"], u["id"]),
     ).fetchall() if view in ("", "Devices") and u["role"] != "faculty" else []
+    semesters = []
+    if u["role"] in ("student", "admin"):
+        semesters = c.execute(
+            """select id,name,starts,ends,zone,
+             (now() at time zone semesters.zone)::date between starts and ends as current_term
+             from semesters order by starts desc"""
+        ).fetchall()
     return dict(
-        user=u, courses=courses, sessions=sessions, members=members, devices=devices
+        user=u, courses=courses, sessions=sessions, members=members, devices=devices,
+        semesters=semesters,
     )
+
+
+class Semester(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    starts: date
+    ends: date
+    zone: str = Field(min_length=1, max_length=80)
+
+
+@app.post("/api/semesters")
+def add_semester(b: Semester, db=authenticated):
+    c, u = db
+    require(u["role"] == "admin")
+    require(b.name.strip() and 0 <= (b.ends-b.starts).days <= 365,
+            "Enter a semester name and up to 366 consecutive days", 422)
+    require(c.execute("select 1 from pg_timezone_names where name=%s", (b.zone,)).fetchone(),
+            "Enter an IANA time zone, such as Asia/Kolkata", 422)
+    sid = c.execute(
+        """insert into semesters(org,name,starts,ends,zone) values(%s,%s,%s,%s,%s)
+        returning id""", (u["org"], b.name.strip(), b.starts, b.ends, b.zone)
+    ).fetchone()["id"]
+    audit(c, u, "Semester created", sid, b.model_dump())
+    return sid
+
+
+@app.get("/api/semesters/{id}")
+def student_history(id: UUID, db=authenticated):
+    c, u = db
+    require(u["role"] == "student")
+    term = c.execute(
+        """select starts::timestamp at time zone semesters.zone as first,
+           (ends+1)::timestamp at time zone semesters.zone as stop,zone from semesters where id=%s""",
+        (id,)
+    ).fetchone()
+    require(term)
+    return c.execute(
+        """select m.id,m.course,m.state,m.started,(m.started at time zone %s)::date as class_date,
+                  o.subject,o.code,m.kind,r.status,x.state as correction,
+                  (r.status in ('Present','Late','Manually approved'))::int as attended,
+                  1 as total
+           from records r join meetings m on m.id=r.meeting join offerings o on o.id=m.course
+           left join corrections x using(meeting,student)
+           where r.student=%s and m.started >= %s and m.started < %s
+           order by m.started desc,m.id""",
+        (term["zone"], u["id"], term["first"], term["stop"])
+    ).fetchall()
 
 
 class Policy(BaseModel):
@@ -482,6 +537,7 @@ def edit_roster(course: UUID, b: RosterEdit, db=authenticated):
 
 class Start(BaseModel):
     course: UUID
+    headcount: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
     fix: Fix | None = None
 
 
@@ -512,15 +568,17 @@ def start(b: Start, db=authenticated):
             u["org"],
         ),
     ).fetchone()["id"]
-    require(
-        c.execute(
-            "insert into records(org,meeting,student) select e.org,%s,student from enrollment e join members m on m.id=e.student where e.course=%s and active",
-            (mid, b.course),
-        ).rowcount,
-        "Enroll students before starting",
-        409,
+    size = c.execute(
+        """insert into records(org,meeting,student)
+        select e.org,%s,student from enrollment e join members m on m.id=e.student
+        where e.course=%s and active""", (mid, b.course)
+    ).rowcount
+    require(size, "Enroll students before starting", 409)
+    c.execute(
+        "update meetings set expected_count=%s,roster_size=%s where id=%s",
+        (b.headcount, size, mid),
     )
-    audit(c, u, "Session started", mid)
+    audit(c, u, "Session started", mid, b.headcount, size)
     return mid
 
 
@@ -624,6 +682,14 @@ def change(id: UUID, b: Action, db=authenticated):
                 (a, id, b.student),
             )
         audit(c, u, "Review", id, b.student, r["status"], a, b.reason)
+        if a != "Decline correction":
+            accepted = {"Present", "Late", "Manually approved"}
+            delta = int(a in accepted) - int(r["status"] in accepted)
+            closed = c.execute(
+                "select * from apply_attendance_delta(%s,%s)", (id, delta)
+            ).fetchone()
+            if closed:
+                audit(c, u, "Attendance auto-closed", id, closed["accepted"], closed["target"])
         return
     require(
         a
@@ -638,6 +704,8 @@ def change(id: UUID, b: Action, db=authenticated):
     )
     if a == "Reopen":
         require(b.reason.strip(), "Reason required", 422)
+        if m["auto_closed"]:
+            c.execute("update meetings set expected_count=null,auto_closed=false where id=%s", (id,))
     if a == "Finalize":
         require(
             (m["server"] - m["ends"]).total_seconds() >= m["policy"]["sync"] * 60,

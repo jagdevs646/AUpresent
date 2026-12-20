@@ -26,6 +26,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import Dashboard, { Schedule, History, pct, day } from "./dashboard";
+import { ClassStart, SemesterHistory } from "./attendance";
 import { Scanner, Live } from "./live";
 import { Form, Admin } from "./admin";
 import { api, register, sync, locate } from "./client";
@@ -76,7 +77,7 @@ function logo() {
   return (
     <div className="logo">
       <svg width="35" height="36" viewBox="0 0 36 36" fill="none">
-        <rect width="36" height="36" rx="11" fill="#7049ed" />
+        <rect width="36" height="36" rx="11" fill="var(--accent)" />
         <path
           d="m7 17 8 8L29 10"
           stroke="white"
@@ -86,7 +87,7 @@ function logo() {
         />
         <path
           d="m8 10 6 6 5-5"
-          stroke="#c7bbff"
+          stroke="#ffffffaa"
           strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -171,6 +172,7 @@ export default function Page() {
     [session, view] = useState(""),
     [events, log] = useState<any[]>([]),
     [ready, mark] = useState(false);
+  const [portal, setPortal] = useState("student");
   const [starting, setStarting] = useState("");
   const sequence = useRef(0);
   async function refresh(target = page) {
@@ -181,13 +183,14 @@ export default function Page() {
   }
   function enter(d: any) {
     set(d);
+    setPortal(d.user.role);
     change(nav[d.user.role][0]);
     pop("");
     msg("");
     view("");
   }
   async function login(b: any) {
-    await api("login", b);
+    await api("login", b.sample ? b : {...b, portal});
     enter(await refresh("Dashboard"));
   }
   function example(role: string) {
@@ -202,6 +205,8 @@ export default function Page() {
       const config = await api("config");
       sample(config.demo);
       const host = location.hostname.split(".")[0];
+      const requested = new URLSearchParams(location.search).get("role") || host;
+      if (Object.hasOwn(roles, requested)) setPortal(requested);
       if (
         location.pathname === "/welcome" ||
         (!config.demo &&
@@ -306,20 +311,28 @@ export default function Page() {
   if (page === "Website") return <Site login={() => change("Login")} />;
   if (!data || page === "Login")
     return (
-      <main className="login">
+      <main className={"login theme-"+portal}>
         {logo()}
         {toast}
         {page && (
           <section className="panel">
-            <Form
-              title="Sign in"
-              fields={{ code: "", identifier: "", password: "", otp: "" }}
+            <div className="role-picker" aria-label="Select portal">
+              {["student","faculty","admin","console"].map(r=>
+                <button key={r} aria-pressed={portal===r} onClick={()=>{setPortal(r);msg("");}}>
+                  {r==="admin"?"Admin":r==="console"?"Platform":roles[r]}
+                </button>
+              )}
+            </div>
+            <Form key={portal}
+              title={roles[portal]+" sign in"}
+              fields={{ code: "", identifier: "", password: "", ...(["admin","console"].includes(portal)?{otp:""}:{}) }}
               button="Sign in"
               submit={login}
             />
             <p>
-              Use your institution code and assigned ID. Administrators also
-              need their authenticator code.
+              {["admin","console"].includes(portal)
+                ? "Enter your institution code, assigned ID and authenticator code."
+                : "Use your institution code and assigned ID."}
             </p>
             {demo && (
               <>
@@ -355,14 +368,17 @@ export default function Page() {
       window.scrollTo(0, 0);
     }
   };
-  const start = async (c:any) => {
+  const start = (c:any) => show({start:c});
+  const begin = async (c:any, headcount:number|null) => {
     if(starting) return;
     setStarting(c.id);
     msg("");
     try {
       const fix = await locate();
-      open(await api("start",{course:c.id,fix}));
-    } catch(e:any) { msg(e.message); }
+      const id = await api("start",{course:c.id,fix,headcount});
+      show(null);
+      open(id);
+    }
     finally { setStarting(""); }
   };
   const scan = () =>
@@ -401,13 +417,14 @@ export default function Page() {
     </>
   );
   const logout = async () => {
+    setPortal(u.role);
     await api("logout", {});
     sequence.current++;
     set(null);
     go("Login");
   };
   return (
-    <div className={simple?"shell simple":"shell"} onClick={() => popup && pop("")}>
+    <div className={(simple?"shell simple":"shell")+" theme-"+u.role} onClick={() => popup && pop("")}>
       {menu && <div className="shade" onClick={() => toggle(false)} />}
       {!simple && <aside className={menu ? "visible" : ""}>
         {logo()}
@@ -540,6 +557,8 @@ export default function Page() {
               <h2>Today's classes</h2>
               <Schedule {...{ data, start, open }} />
             </section>
+          ) : student && page==="Sessions" ? (
+            <SemesterHistory key={u.id} data={data} onSelect={(row:any)=>show({correct:row})}/>
           ) : ["Sessions", "Reviews"].includes(page) ? (
             <section className="panel">
               <History
@@ -619,7 +638,10 @@ export default function Page() {
           )}
         </main>
       </div>
-      {modal?.scan ? (
+      {modal?.start ? (
+        <ClassStart course={modal.start} busy={!!starting} close={()=>show(null)}
+          submit={(n:number|null)=>begin(modal.start,n)}/>
+      ) : modal?.scan ? (
         <Scanner
           close={() => show(null)}
           id={u.id}
@@ -633,7 +655,7 @@ export default function Page() {
           <div className="modal">
             <section className="panel">
               <div className="line">
-                <h2>{modal.correct?.subject || "Start attendance"}</h2>
+                <h2>{modal.correct.subject}</h2>
                 <button aria-label="Close" onClick={() => show(null)}>
                   <X />
                 </button>

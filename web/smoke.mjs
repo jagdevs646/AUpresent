@@ -10,6 +10,12 @@ try {
   });
   page.setDefaultTimeout(8500);
   page.on("pageerror", console.log);
+  await page.goto("http://localhost:3000/login");
+  for (const role of ["Student","Faculty","Admin","Platform"]) {
+    await page.locator(".role-picker").getByText(role,{exact:true}).click();
+    assert.equal(await page.locator("[name=otp]").count(),["Admin","Platform"].includes(role)?1:0);
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  }
   await page.goto("http://localhost:3000");
   await page.getByText("Start attendance").first().waitFor();
   await page.evaluate(() => document.fonts.ready);

@@ -13,5 +13,6 @@ until docker exec rollcall-db pg_isready -U postgres; do sleep 1; done
 docker exec -i rollcall-db psql -U postgres -v ON_ERROR_STOP=1 -v password="$APP_PASSWORD" < database/001.sql
 docker exec -i rollcall-db psql -U postgres -v ON_ERROR_STOP=1 <database/002.sql
 docker exec -i rollcall-db psql -U postgres -v ON_ERROR_STOP=1 <database/004.sql
+docker exec -i rollcall-db psql -U postgres -v ON_ERROR_STOP=1 <database/005.sql
 bash ops/cache.sh
 .venv/bin/python -m backend.seed
