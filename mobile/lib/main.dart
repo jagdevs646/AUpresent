@@ -231,12 +231,25 @@ class _RollcallState extends State<Rollcall> {
                   : () => run(() async {
                       await service.api('session/$mid', {'action': 'Close'});
                       live = null;
+                      mid = '';
+                      home = await service.api('home?view=Dashboard');
                     }),
               child: const Text('Close attendance'),
             ),
         ],
       ],
     );
+  }
+
+  String? currentClass(String course) {
+    for (final row in home!['sessions']) {
+      if (row['course'] == course &&
+          ['Open', 'Paused'].contains(row['state']) &&
+          DateTime.parse(row['ends']).isAfter(DateTime.now())) {
+        return row['id'] as String;
+      }
+    }
+    return null;
   }
 
   Widget dashboard() => Column(
@@ -267,12 +280,13 @@ class _RollcallState extends State<Rollcall> {
                     onPressed: busy
                         ? null
                         : () => run(() async {
-                            mid = await service.api('start', {
+                            mid = currentClass(c['id']) ?? await service.api('start', {
                               'course': c['id'],
                               'fix': await location(),
                             });
+                            live = await service.api('session/$mid?limit=0');
                           }),
-                    child: const Text('Start'),
+                    child: Text(currentClass(c['id']) == null ? 'Start' : 'View'),
                   ),
           ),
         ),

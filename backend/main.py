@@ -290,7 +290,7 @@ def home(db=authenticated, view: str = ""):
         sessions = c.execute(
             """select m.id,m.course,m.started,m.ends,m.state,m.kind,o.subject,o.code,o.room,
      count(*) as total,count(*) filter(where r.status in ('Present','Late','Manually approved')) as attended,
-     count(*) filter(where r.status in ('Processing','Pending verification','Flagged') or x.state='Requested') as pending,
+     count(*) filter(where r.status in ('Pending verification','Flagged') or x.state='Requested') as pending,
      count(*) filter(where r.status='Late') as late,
      case when %s='student' then min(r.status) end as status,min(x.state) as correction
      from meetings m join offerings o on o.id=m.course join records r on r.meeting=m.id left join corrections x using(meeting,student)
@@ -646,8 +646,9 @@ def change(id: UUID, b: Action, db=authenticated):
         )
         require(
             not c.execute(
-                "select 1 from records where meeting=%s and status in ('Processing','Pending verification','Flagged')",
-                (id,),
+                """select 1 from records where meeting=%s and status in ('Processing','Pending verification','Flagged')
+                union all select 1 from corrections where meeting=%s and state='Requested' limit 1""",
+                (id, id),
             ).fetchone(),
             "Resolve all reviews first",
             409,

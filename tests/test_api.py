@@ -140,6 +140,10 @@ def test_flows():
         assert send(offline).json()["status"] == "Pending verification"
     denied = dict(action="Manually approved", student=s.get("/api/home").json()["user"]["id"], reason="Test")
     assert f.post(path4, json=denied).status_code == 403
+    correction = "/api/correct/" + path4.split("/")[-1]
+    assert s.post(correction, json=dict(action="Request", reason="Private note")).is_success
+    assert "Private note" not in f.get(path4).text
+    assert admin.get(path4).json()["rows"][0]["reason"] == "Private note"
     assert admin.get("/api/home?view=Reviews").json()["sessions"][0]["id"] == path4.split("/")[-1]
     assert admin.post(
         path4,
